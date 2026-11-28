@@ -12,11 +12,17 @@
 #define AD9910_READ 0x80u
 #define AD9910_ASF_MAX 16383u
 
-#define DDS_CS GPIO_PIN_4
-#define DDS_SCLK GPIO_PIN_5
-#define DDS_UPDATE GPIO_PIN_2
-#define DDS_RESET GPIO_PIN_3
-#define DDS_SDIO GPIO_PIN_7
+#define DDS_CS_PORT GPIOB
+#define DDS_CS_PIN GPIO_PIN_12
+#define DDS_SCLK_PORT GPIOB
+#define DDS_SCLK_PIN GPIO_PIN_13
+#define DDS_SDIO_PORT GPIOB
+#define DDS_SDIO_PIN GPIO_PIN_15
+#define DDS_SDIO_PIN_POS 15u
+#define DDS_UPDATE_PORT GPIOC
+#define DDS_UPDATE_PIN GPIO_PIN_6
+#define DDS_RESET_PORT GPIOC
+#define DDS_RESET_PIN GPIO_PIN_7
 
 #if AD9910_FULL_SCALE_ASF > AD9910_ASF_MAX || AD9910_FULL_SCALE_ASF == 0
 #error AD9910_FULL_SCALE_ASF must be in [1, 16383]
@@ -56,36 +62,43 @@ static inline void spi_delay(void) {
 }
 
 static inline void sdio_set_output(bool output) {
-    /* PA7 only: 2 MHz push-pull or floating input for the turn-around.
+    /* PB15: 2 MHz push-pull or floating input for the turn-around.
      * Release SDIO before the falling edge on which the DDS drives bit 7.
      */
-    const uint32_t shift = 7u * 4u;
+    const uint32_t shift = (DDS_SDIO_PIN_POS - 8u) * 4u;
     const uint32_t mode = output ? 0x2u : 0x4u;
-    GPIOA->CRL = (GPIOA->CRL & ~(0xfu << shift)) | (mode << shift);
+    DDS_SDIO_PORT->CRH =
+        (DDS_SDIO_PORT->CRH & ~(0xfu << shift)) | (mode << shift);
 }
 
 static void gpio_init(void) {
     GPIO_InitTypeDef gpio = {0};
-    __HAL_RCC_GPIOA_CLK_ENABLE();
-    GPIOA->BSRR = DDS_CS;
-    GPIOA->BRR = DDS_SCLK | DDS_UPDATE | DDS_RESET | DDS_SDIO;
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    DDS_CS_PORT->BSRR = DDS_CS_PIN;
+    DDS_SCLK_PORT->BRR = DDS_SCLK_PIN;
+    DDS_UPDATE_PORT->BRR = DDS_UPDATE_PIN;
+    DDS_RESET_PORT->BRR = DDS_RESET_PIN;
+    DDS_SDIO_PORT->BRR = DDS_SDIO_PIN;
     gpio.Mode = GPIO_MODE_OUTPUT_PP;
     gpio.Pull = GPIO_NOPULL;
     gpio.Speed = GPIO_SPEED_FREQ_HIGH;
-    gpio.Pin = DDS_CS | DDS_SCLK | DDS_UPDATE | DDS_RESET;
-    HAL_GPIO_Init(GPIOA, &gpio);
+    gpio.Pin = DDS_CS_PIN | DDS_SCLK_PIN;
+    HAL_GPIO_Init(DDS_CS_PORT, &gpio);
+    gpio.Pin = DDS_UPDATE_PIN | DDS_RESET_PIN;
+    HAL_GPIO_Init(DDS_UPDATE_PORT, &gpio);
     sdio_set_output(true);
 }
 
 static void spi_write_byte(uint8_t byte, bool release_after) {
     for (uint8_t bit = 0x80u; bit; bit >>= 1) {
-        if (byte & bit) GPIOA->BSRR = DDS_SDIO;
-        else GPIOA->BRR = DDS_SDIO;
+        if (byte & bit) DDS_SDIO_PORT->BSRR = DDS_SDIO_PIN;
+        else DDS_SDIO_PORT->BRR = DDS_SDIO_PIN;
         spi_delay();
-        GPIOA->BSRR = DDS_SCLK;
+        DDS_SCLK_PORT->BSRR = DDS_SCLK_PIN;
         spi_delay();
         if (release_after && bit == 1u) sdio_set_output(false);
-        GPIOA->BRR = DDS_SCLK;
+        DDS_SCLK_PORT->BRR = DDS_SCLK_PIN;
         spi_delay();
     }
 }
@@ -93,45 +106,48 @@ static void spi_write_byte(uint8_t byte, bool release_after) {
 static uint8_t spi_read_byte(void) {
     uint8_t byte = 0;
     for (unsigned bit = 0; bit < 8; ++bit) {
-        GPIOA->BSRR = DDS_SCLK;
+        DDS_SCLK_PORT->BSRR = DDS_SCLK_PIN;
         spi_delay();
-        byte = (uint8_t)((byte << 1) | ((GPIOA->IDR & DDS_SDIO) != 0));
-        GPIOA->BRR = DDS_SCLK;
+        byte = (uint8_t)((byte << 1) |
+                         ((DDS_SDIO_PORT->IDR & DDS_SDIO_PIN) != 0));
+        DDS_SCLK_PORT->BRR = DDS_SCLK_PIN;
         spi_delay();
     }
     return byte;
 }
 
 static void register_write(uint8_t reg, const uint8_t *data, size_t count) {
-    GPIOA->BRR = DDS_CS;
+    DDS_CS_PORT->BRR = DDS_CS_PIN;
     spi_delay();
     spi_write_byte(reg, false);
     for (size_t i = 0; i < count; ++i) spi_write_byte(data[i], false);
-    GPIOA->BSRR = DDS_CS;
+    DDS_CS_PORT->BSRR = DDS_CS_PIN;
 }
 
 static void register_read(uint8_t reg, uint8_t *data, size_t count, sdio_bias bias) {
-    GPIOA->BRR = DDS_CS;
+    const uint32_t shift = (DDS_SDIO_PIN_POS - 8u) * 4u;
+    DDS_CS_PORT->BRR = DDS_CS_PIN;
     spi_delay();
     spi_write_byte((uint8_t)(reg | AD9910_READ), true);
     if (bias != SDIO_FLOATING) {
-        if (bias == SDIO_PULL_UP) GPIOA->BSRR = DDS_SDIO;
-        else GPIOA->BRR = DDS_SDIO;
-        GPIOA->CRL = (GPIOA->CRL & ~(0xfu << 28)) | (0x8u << 28);
+        if (bias == SDIO_PULL_UP) DDS_SDIO_PORT->BSRR = DDS_SDIO_PIN;
+        else DDS_SDIO_PORT->BRR = DDS_SDIO_PIN;
+        DDS_SDIO_PORT->CRH =
+            (DDS_SDIO_PORT->CRH & ~(0xfu << shift)) | (0x8u << shift);
         /* Let the weak pull settle any capacitance on an undriven jumper. */
         for (unsigned i = 0; i < 32; ++i) spi_delay();
     }
     for (size_t i = 0; i < count; ++i) data[i] = spi_read_byte();
-    GPIOA->BSRR = DDS_CS;
+    DDS_CS_PORT->BSRR = DDS_CS_PIN;
     spi_delay();
     sdio_set_output(true);
 }
 
 static void update(void) {
     /* More than one SYNC_CLK period even before the PLL switches in. */
-    GPIOA->BSRR = DDS_UPDATE;
+    DDS_UPDATE_PORT->BSRR = DDS_UPDATE_PIN;
     for (unsigned i = 0; i < 32; ++i) spi_delay();
-    GPIOA->BRR = DDS_UPDATE;
+    DDS_UPDATE_PORT->BRR = DDS_UPDATE_PIN;
     for (unsigned i = 0; i < 32; ++i) spi_delay();
 }
 
@@ -289,9 +305,9 @@ bool ad9910_init(uint32_t refclk_hz, uint8_t multiplier) {
     }
     dds.status = AD9910_NOT_INITIALIZED;
     gpio_init();
-    GPIOA->BSRR = DDS_RESET;
+    DDS_RESET_PORT->BSRR = DDS_RESET_PIN;
     HAL_Delay(2);
-    GPIOA->BRR = DDS_RESET;
+    DDS_RESET_PORT->BRR = DDS_RESET_PIN;
     HAL_Delay(2);
 
     dds_readback.reset_cfr2_pull_down = register_read32(AD9910_CFR2, SDIO_PULL_DOWN);
@@ -326,6 +342,20 @@ bool ad9910_set_output(uint32_t frequency_millihz, int32_t phase_mdeg,
         tuning_word(dds.sysclk_hz, frequency_millihz), phase_word(phase_mdeg), amplitude_14bit
     };
     return apply_profile(request);
+}
+
+bool ad9910_write_profile_fast(uint16_t asf, uint16_t pow, uint32_t ftw) {
+    ad9910_profile request;
+    uint8_t payload[8];
+    if (!ad9910_ready()) return false;
+    request.tuning_word = ftw;
+    request.phase_word = pow;
+    request.amplitude = asf > AD9910_ASF_MAX ? AD9910_ASF_MAX : asf;
+    encode_profile(payload, &request);
+    register_write(dds.profile_register, payload, sizeof(payload));
+    update();
+    dds.profile = request;
+    return true;
 }
 
 bool ad9910_set_div(uint32_t frequency_millihz, int32_t phase_mdeg, uint8_t div) {
