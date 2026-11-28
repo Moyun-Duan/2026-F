@@ -1,0 +1,322 @@
+[
+  {
+    "case": "low_1k",
+    "fin_initial_hz": 1000.0,
+    "fin_final_hz": 1100.0,
+    "amplitude_scale": 1.0,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": -0.0354266267967801,
+      "fundamental_peak_v": 1.9998662429193919,
+      "thd_2_to_9_pct": 0.522927340766814,
+      "frequency_hz": 1099.9999321952841,
+      "vpp_v": 4.016932129825718,
+      "height_div": 8.033864259651436,
+      "height_error_div": 0.0338642596514358,
+      "phase_relative_deg": -0.03539849153671071
+    },
+    "yq": {
+      "phase_deg": -90.03537581595202,
+      "fundamental_peak_v": 1.999861583849508,
+      "thd_2_to_9_pct": 0.5228117796924383,
+      "frequency_hz": 1099.9999195021198,
+      "vpp_v": 4.016935463661436,
+      "height_div": 8.033870927322871,
+      "height_error_div": 0.033870927322871225,
+      "phase_relative_deg": -90.03534768069194
+    },
+    "y2": {
+      "phase_deg": -0.1199912511405288,
+      "fundamental_peak_v": 1.9999450374951702,
+      "thd_2_to_9_pct": 0.5222101722940838,
+      "frequency_hz": 2200.0016618103436,
+      "vpp_v": 4.017626288036903,
+      "height_div": 8.035252576073805,
+      "height_error_div": 0.035252576073805386,
+      "phase_relative_deg": -0.11993498062037133
+    },
+    "electrical_relock_ms": 120.9090909090909,
+    "prototype_pass": true
+  },
+  {
+    "case": "nominal_10k",
+    "fin_initial_hz": 10000.0,
+    "fin_final_hz": 12000.0,
+    "amplitude_scale": 1.0,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": -0.04579606304255901,
+      "fundamental_peak_v": 1.9998694402529438,
+      "thd_2_to_9_pct": 0.5228657984170145,
+      "frequency_hz": 11999.992084850011,
+      "vpp_v": 4.016962022706782,
+      "height_div": 8.033924045413563,
+      "height_error_div": 0.03392404541356342,
+      "phase_relative_deg": -0.04579310230568012
+    },
+    "yq": {
+      "phase_deg": -90.04513464606572,
+      "fundamental_peak_v": 1.999866826011094,
+      "thd_2_to_9_pct": 0.5230473089454877,
+      "frequency_hz": 11999.992698301523,
+      "vpp_v": 4.01695165646038,
+      "height_div": 8.03390331292076,
+      "height_error_div": 0.03390331292075999,
+      "phase_relative_deg": -90.04513168532884
+    },
+    "y2": {
+      "phase_deg": -0.17434765405812772,
+      "fundamental_peak_v": 2.000008612016522,
+      "thd_2_to_9_pct": 0.5199802513761342,
+      "frequency_hz": 23999.978270200376,
+      "vpp_v": 4.0177163651874555,
+      "height_div": 8.035432730374911,
+      "height_error_div": 0.035432730374910903,
+      "phase_relative_deg": -0.17434173258436658
+    },
+    "electrical_relock_ms": 14.833333333333327,
+    "prototype_pass": true
+  },
+  {
+    "case": "mid_37k6",
+    "fin_initial_hz": 37600.0,
+    "fin_final_hz": 38100.0,
+    "amplitude_scale": 1.0,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": 179.96896755113949,
+      "fundamental_peak_v": 1.999928356799423,
+      "thd_2_to_9_pct": 0.5229012425261289,
+      "frequency_hz": 38099.9995549028,
+      "vpp_v": 4.01699059014686,
+      "height_div": 8.03398118029372,
+      "height_error_div": 0.033981180293720215,
+      "phase_relative_deg": -0.031032776078291135
+    },
+    "yq": {
+      "phase_deg": 89.96954723232463,
+      "fundamental_peak_v": 1.9999305656804913,
+      "thd_2_to_9_pct": 0.5228860508668179,
+      "frequency_hz": 38099.998560287146,
+      "vpp_v": 4.0170039893827525,
+      "height_div": 8.034007978765505,
+      "height_error_div": 0.03400797876550499,
+      "phase_relative_deg": -90.03045309489312
+    },
+    "y2": {
+      "phase_deg": -0.14979522882763235,
+      "fundamental_peak_v": 2.0000605018023068,
+      "thd_2_to_9_pct": 0.5218500886644619,
+      "frequency_hz": 76200.13112745533,
+      "vpp_v": 4.017550956721745,
+      "height_div": 8.03510191344349,
+      "height_error_div": 0.03510191344349067,
+      "phase_relative_deg": -0.14979588326309567
+    },
+    "electrical_relock_ms": 1.5223097112860886,
+    "prototype_pass": true
+  },
+  {
+    "case": "high_100k",
+    "fin_initial_hz": 99900.0,
+    "fin_final_hz": 100000.0,
+    "amplitude_scale": 1.0,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": -72.0388492085978,
+      "fundamental_peak_v": 1.9998885830187128,
+      "thd_2_to_9_pct": 0.5228728136248108,
+      "frequency_hz": 99999.9664129586,
+      "vpp_v": 4.016949823282937,
+      "height_div": 8.033899646565875,
+      "height_error_div": 0.03389964656587452,
+      "phase_relative_deg": -0.03885016474319514
+    },
+    "yq": {
+      "phase_deg": -162.03564513331452,
+      "fundamental_peak_v": 1.9998903077191217,
+      "thd_2_to_9_pct": 0.5229054690173263,
+      "frequency_hz": 100000.04772237375,
+      "vpp_v": 4.016959529159316,
+      "height_div": 8.033919058318633,
+      "height_error_div": 0.03391905831863262,
+      "phase_relative_deg": -90.03564608945992
+    },
+    "y2": {
+      "phase_deg": -144.236488288916,
+      "fundamental_peak_v": 1.9999984760300347,
+      "thd_2_to_9_pct": 0.5217369995177824,
+      "frequency_hz": 200000.06379063323,
+      "vpp_v": 4.017180720256424,
+      "height_div": 8.034361440512848,
+      "height_error_div": 0.03436144051284806,
+      "phase_relative_deg": -0.23649020120680575
+    },
+    "electrical_relock_ms": 0.30200000000000105,
+    "prototype_pass": true
+  },
+  {
+    "case": "amp_2div",
+    "fin_initial_hz": 10000.0,
+    "fin_final_hz": 12000.0,
+    "amplitude_scale": 0.25,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": -0.04579606304255901,
+      "fundamental_peak_v": 0.49996736006323594,
+      "thd_2_to_9_pct": 0.5228657984170145,
+      "frequency_hz": 11999.992084850011,
+      "vpp_v": 1.0042405056766954,
+      "height_div": 2.008481011353391,
+      "height_error_div": 0.008481011353390855,
+      "phase_relative_deg": -0.04579310230568012
+    },
+    "yq": {
+      "phase_deg": -90.04513464606572,
+      "fundamental_peak_v": 0.4999667065027735,
+      "thd_2_to_9_pct": 0.5230473089454877,
+      "frequency_hz": 11999.992698301523,
+      "vpp_v": 1.004237914115095,
+      "height_div": 2.00847582823019,
+      "height_error_div": 0.008475828230189997,
+      "phase_relative_deg": -90.04513168532884
+    },
+    "y2": {
+      "phase_deg": -0.17434765405812772,
+      "fundamental_peak_v": 0.5000021530041305,
+      "thd_2_to_9_pct": 0.5199802513761342,
+      "frequency_hz": 23999.978270200376,
+      "vpp_v": 1.0044290912968639,
+      "height_div": 2.0088581825937277,
+      "height_error_div": 0.008858182593727726,
+      "phase_relative_deg": -0.17434173258436658
+    },
+    "electrical_relock_ms": 14.833333333333327,
+    "prototype_pass": true
+  },
+  {
+    "case": "amp_4div",
+    "fin_initial_hz": 10000.0,
+    "fin_final_hz": 12000.0,
+    "amplitude_scale": 0.5,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": -0.04579606304255901,
+      "fundamental_peak_v": 0.9999347201264719,
+      "thd_2_to_9_pct": 0.5228657984170145,
+      "frequency_hz": 11999.992084850011,
+      "vpp_v": 2.008481011353391,
+      "height_div": 4.016962022706782,
+      "height_error_div": 0.01696202270678171,
+      "phase_relative_deg": -0.04579310230568012
+    },
+    "yq": {
+      "phase_deg": -90.04513464606572,
+      "fundamental_peak_v": 0.999933413005547,
+      "thd_2_to_9_pct": 0.5230473089454877,
+      "frequency_hz": 11999.992698301523,
+      "vpp_v": 2.00847582823019,
+      "height_div": 4.01695165646038,
+      "height_error_div": 0.016951656460379994,
+      "phase_relative_deg": -90.04513168532884
+    },
+    "y2": {
+      "phase_deg": -0.17434765405812772,
+      "fundamental_peak_v": 1.000004306008261,
+      "thd_2_to_9_pct": 0.5199802513761342,
+      "frequency_hz": 23999.978270200376,
+      "vpp_v": 2.0088581825937277,
+      "height_div": 4.0177163651874555,
+      "height_error_div": 0.017716365187455452,
+      "phase_relative_deg": -0.17434173258436658
+    },
+    "electrical_relock_ms": 14.833333333333327,
+    "prototype_pass": true
+  },
+  {
+    "case": "amp_6div",
+    "fin_initial_hz": 10000.0,
+    "fin_final_hz": 12000.0,
+    "amplitude_scale": 0.75,
+    "filter_tracking_scale": 1.0,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": -0.04579606073277828,
+      "fundamental_peak_v": 1.499902080009911,
+      "thd_2_to_9_pct": 0.5228657610873881,
+      "frequency_hz": 11999.992085178748,
+      "vpp_v": 3.0127214437483,
+      "height_div": 6.0254428874966,
+      "height_error_div": 0.02544288749659973,
+      "phase_relative_deg": -0.04579309999590464
+    },
+    "yq": {
+      "phase_deg": -90.04513465988636,
+      "fundamental_peak_v": 1.499900119263991,
+      "thd_2_to_9_pct": 0.5230473255199223,
+      "frequency_hz": 11999.99269831851,
+      "vpp_v": 3.0127137184737203,
+      "height_div": 6.0254274369474405,
+      "height_error_div": 0.02542743694744054,
+      "phase_relative_deg": -90.04513169914948
+    },
+    "y2": {
+      "phase_deg": -0.17434766959670359,
+      "fundamental_peak_v": 1.500006459059741,
+      "thd_2_to_9_pct": 0.5199802563746575,
+      "frequency_hz": 23999.978269548898,
+      "vpp_v": 3.0132872184419934,
+      "height_div": 6.026574436883987,
+      "height_error_div": 0.026574436883986863,
+      "phase_relative_deg": -0.17434174812294145
+    },
+    "electrical_relock_ms": 14.833333333333327,
+    "prototype_pass": true
+  },
+  {
+    "case": "filter_detuned_2pct",
+    "fin_initial_hz": 10000.0,
+    "fin_final_hz": 12000.0,
+    "amplitude_scale": 1.0,
+    "filter_tracking_scale": 1.02,
+    "scope": "behavioral wired PLL; not device or hardware validation",
+    "yi": {
+      "phase_deg": 13.50739454966456,
+      "fundamental_peak_v": 1.9722436158187704,
+      "thd_2_to_9_pct": 0.5564290652182536,
+      "frequency_hz": 11999.993013501015,
+      "vpp_v": 3.961839964417614,
+      "height_div": 7.923679928835228,
+      "height_error_div": -0.0763200711647718,
+      "phase_relative_deg": 13.507395557397672
+    },
+    "yq": {
+      "phase_deg": -76.49238373220038,
+      "fundamental_peak_v": 1.9722440768060572,
+      "thd_2_to_9_pct": 0.5565046295744206,
+      "frequency_hz": 11999.993086637427,
+      "vpp_v": 3.962015657205462,
+      "height_div": 7.924031314410924,
+      "height_error_div": -0.07596868558907577,
+      "phase_relative_deg": -76.49238272446728
+    },
+    "y2": {
+      "phase_deg": 13.37997902025952,
+      "fundamental_peak_v": 1.9728966489475273,
+      "thd_2_to_9_pct": 0.5551521275129784,
+      "frequency_hz": 23999.986499801285,
+      "vpp_v": 3.9633610789336844,
+      "height_div": 7.926722157867369,
+      "height_error_div": -0.07327784213263122,
+      "phase_relative_deg": 13.379981035725706
+    },
+    "electrical_relock_ms": 14.833333333333334,
+    "prototype_pass": false
+  }
+]

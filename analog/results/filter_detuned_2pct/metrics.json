@@ -1,0 +1,40 @@
+{
+  "case": "filter_detuned_2pct",
+  "fin_initial_hz": 10000.0,
+  "fin_final_hz": 12000.0,
+  "amplitude_scale": 1.0,
+  "filter_tracking_scale": 1.02,
+  "scope": "behavioral wired PLL; not device or hardware validation",
+  "yi": {
+    "phase_deg": 13.50739454966456,
+    "fundamental_peak_v": 1.9722436158187704,
+    "thd_2_to_9_pct": 0.5564290652182536,
+    "frequency_hz": 11999.993013501015,
+    "vpp_v": 3.961839964417614,
+    "height_div": 7.923679928835228,
+    "height_error_div": -0.0763200711647718,
+    "phase_relative_deg": 13.507395557397672
+  },
+  "yq": {
+    "phase_deg": -76.49238373220038,
+    "fundamental_peak_v": 1.9722440768060572,
+    "thd_2_to_9_pct": 0.5565046295744206,
+    "frequency_hz": 11999.993086637427,
+    "vpp_v": 3.962015657205462,
+    "height_div": 7.924031314410924,
+    "height_error_div": -0.07596868558907577,
+    "phase_relative_deg": -76.49238272446728
+  },
+  "y2": {
+    "phase_deg": 13.37997902025952,
+    "fundamental_peak_v": 1.9728966489475273,
+    "thd_2_to_9_pct": 0.5551521275129784,
+    "frequency_hz": 23999.986499801285,
+    "vpp_v": 3.9633610789336844,
+    "height_div": 7.926722157867369,
+    "height_error_div": -0.07327784213263122,
+    "phase_relative_deg": 13.379981035725706
+  },
+  "electrical_relock_ms": 14.833333333333334,
+  "prototype_pass": false
+}

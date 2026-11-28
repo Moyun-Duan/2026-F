@@ -1,0 +1,5 @@
+# Workstation-specific assistant settings, previews, and Keil user state.
+/AGENTS.md
+/tmp/
+*.uvoptx
+*.uvguix.*

@@ -1,0 +1,63 @@
+* F-topic analog prototype, behavioral blocks for LTspice.
+* Not a vendor CD74HC4046A / 74HC74 / filter device model.
+
+.subckt INPUT_COMP x ref
+Bcmp ref 0 V=if(V(x)>0,5,0)
+.ends INPUT_COMP
+
+.subckt GAIN_BUFFER in out params: SCALE=1
+Bdriver drive 0 V={SCALE}*V(in)
+Rsource drive out 33
+Rload out 0 1Meg
+.ends GAIN_BUFFER
+
+* Rising-edge PFD + ideal 100 uA charge pump.
+* PC2-like phase/frequency action; NOT the CMOS tri-state output stage of 4046A.
+.subckt PFD_CP ref fb ctrl params: ICP=100u
+Vlogic hi 0 5
+Aup hi 0 ref 0 rst upbar up 0 DFLOP Vhigh=5 Td=1n Trise=1n Tfall=1n
+Adn hi 0 fb 0 rst dnbar dn 0 DFLOP Vhigh=5 Td=1n Trise=1n Tfall=1n
+Arst up dn 0 0 0 0 rst 0 AND Vhigh=5 Td=10n Trise=1n Tfall=1n
+Bcp 0 ctrl I={ICP*(V(up)-V(dn))/5}
+.ends PFD_CP
+
+* Linear VCO; fmon is in Hz, phi is unwrapped phase in radians.
+.subckt VCO_LINEAR ctrl clk fmon params: FMIN=20k KV=8k PHI0=0.8
+Bfreq fmon 0 V=limit({FMIN}+{KV}*V(ctrl),{FMIN},{FMIN}+5*{KV})
+Bphi phi 0 V=idt(2*pi*V(fmon),{PHI0})
+Bclk clk 0 V=if(sin(V(phi))>0,5,0)
+.ends VCO_LINEAR
+
+* Two-flip-flop Johnson counter: 00 -> 10 -> 11 -> 01 -> 00.
+* qa and qb are fclk/4 with 90 degree separation.
+* XOR(qa,qb) is fclk/2 with the desired coherent doubled phase.
+.subckt QUAD_DIV4 clk qa qb double
+Affa qbbar 0 clk 0 0 qabar qa 0 DFLOP Vhigh=5 Td=1n Trise=1n Tfall=1n
+Affb qa 0 clk 0 0 qbbar qb 0 DFLOP Vhigh=5 Td=1n Trise=1n Tfall=1n
+Axor qa qb 0 0 0 0 double 0 XOR Vhigh=5 Td=1n Trise=1n Tfall=1n
+.ends QUAD_DIV4
+
+* Tunable state-variable bandpass section.
+* H(s)=(w0/Q)*s / (s^2+(w0/Q)*s+w0^2), unity gain, zero phase at f0.
+* fmon contains VCO frequency in Hz; RATIO is 0.25 for f, 0.5 for 2f.
+* gm-C behavioral implementation; C states and resistor leakage are explicit.
+.subckt TRACK_BP2 in out fmon params: RATIO=0.25 QVAL=3 CINT=1n
+Cbp bp 0 {CINT}
+Clp lp 0 {CINT}
+Rbp bp 0 1T
+Rlp lp 0 1T
+Bbp 0 bp I=2*pi*V(fmon)*{RATIO}*{CINT}/{QVAL}*(V(in)-V(lp)-V(bp))
+Blp 0 lp I=2*pi*V(fmon)*{RATIO}*{CINT}*{QVAL}*V(bp)
+Eout out 0 bp 0 1
+.ends TRACK_BP2
+
+* Fourth-order bandpass, two cascaded Q=3 sections.
+* Small internal signal amplitude avoids unrealistic rail requirements in
+* the future physical SVF implementation. Actual gm nonlinearity is not modeled.
+.subckt SINE_RECON square sine fmon params: RATIO=0.25 QVAL=3
+Bcenter small 0 V=(V(square)-2.5)*0.04
+Xbp1 small mid fmon TRACK_BP2 RATIO={RATIO} QVAL={QVAL}
+Xbp2 mid clean fmon TRACK_BP2 RATIO={RATIO} QVAL={QVAL}
+* +/-0.1 V square has 0.4/pi V fundamental peak; scale to +/-2 V.
+Bout sine 0 V=V(clean)*(5*pi)
+.ends SINE_RECON

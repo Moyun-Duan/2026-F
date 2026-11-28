@@ -1,0 +1,7 @@
+# LTspice working data; metrics and plots are retained.
+*.raw
+*.log
+*.db
+*.net
+*.op.raw
+__pycache__/

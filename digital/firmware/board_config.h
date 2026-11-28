@@ -1,0 +1,25 @@
+#ifndef BOARD_CONFIG_H
+#define BOARD_CONFIG_H
+#include "stm32f1xx_hal.h"
+
+/* Provisional F103 Guide profile. Verify against the actual board revision. */
+#define EC_CAPTURE_TIMER_HZ 36000000u
+#define EC_UART_BAUD 115200u
+#define EC_CAPTURE_PIN GPIO_PIN_6 /* PA6, TIM3_CH1, DMA1_Channel6 */
+#define EC_KEY_LINE_PORT GPIOA
+#define EC_KEY_LINE_PIN GPIO_PIN_0   /* onboard KEY1, active high */
+#define EC_KEY_CIRCLE_PORT GPIOC
+#define EC_KEY_CIRCLE_PIN GPIO_PIN_13 /* onboard KEY2, active high */
+#define EC_KEY_INFINITY_PORT GPIOB
+#define EC_KEY_INFINITY_PIN GPIO_PIN_6 /* JP5-1 external switch to GND; keep I2C1 disabled */
+#define EC_LED_RED_PIN GPIO_PIN_5
+#define EC_LED_GREEN_PIN GPIO_PIN_0
+#define EC_LED_BLUE_PIN GPIO_PIN_1
+#define EC_BUZZER_PIN GPIO_PIN_8 /* PA8, active high */
+
+/* Competition mode requires the wired PLL/output selector and camera interface. */
+#ifndef EC_ANALOG_CONTROL_AVAILABLE
+#define EC_ANALOG_CONTROL_AVAILABLE 0
+#endif
+#define EC_CALIBRATED_VISION_AVAILABLE 0
+#endif

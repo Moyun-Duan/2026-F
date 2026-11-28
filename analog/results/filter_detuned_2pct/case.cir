@@ -1,0 +1,54 @@
+* Analog PLL prototype: 10 kHz -> 12 kHz coherent frequency step.
+* Open and run in LTspice. Device selection is deliberately not frozen.
+.include "../../pll_models.lib"
+.param FBASE=10000 FIN0=10000 FIN1=12000
+.param TSTEP=200/FBASE TSTOP=500/FBASE
+.param CMAIN=470n*10k/FBASE CRIPPLE=10n*10k/FBASE
+.param FMIN=2*FBASE KV=0.8*FBASE
+.param AMP_SCALE=1 TRACK_SCALE=1.02
+
+* Phase-continuous external sine input; the only external phase reference.
+Bx x 0 V=2*sin(2*pi*({FIN0}*time+({FIN1}-{FIN0})*max(time-{TSTEP},0)))
+Rdirect x ydirect 33
+Rldirect ydirect 0 1Meg
+* Ideal zero-crossing comparator, to be replaced by a selected device model.
+Bref ref 0 V=if(V(x)>0,5,0)
+Xpd ref qa ctrl PFD_CP ICP=100u
+
+* Passive type-II charge-pump loop filter with a high-frequency shunt capacitor.
+Rzero ctrl vint 4.7k
+Cmain vint 0 {CMAIN} IC=2.5
+Cripple ctrl 0 {CRIPPLE} IC=2.5
+Rleak ctrl 0 1G
+* Prototype-only rail clamps; the linear VCO also limits its tuning range.
+Dlo 0 ctrl DCLAMP
+Dhi ctrl vcc DCLAMP
+Vcc vcc 0 5
+.model DCLAMP D(Is=1n Rs=1 N=0.1)
+
+Xvco ctrl vco fmon VCO_LINEAR FMIN={FMIN} KV={KV}
+Xquad vco qa qb sq2 QUAD_DIV4
+Xi qa sini fmon SINE_RECON RATIO={0.25*TRACK_SCALE}
+Xq qb sinq fmon SINE_RECON RATIO={0.25*TRACK_SCALE}
+X2 sq2 sin2 fmon SINE_RECON RATIO={0.5*TRACK_SCALE}
+
+* Ideal gain and output buffer placeholders, 33-ohm source isolation, 1-Mohm load.
+Bi outi 0 V={AMP_SCALE}*V(sini)
+Bq outq 0 V={AMP_SCALE}*V(sinq)
+B2 out2 0 V={AMP_SCALE}*V(sin2)
+Ri outi yi 33
+Rq outq yq 33
+R2 out2 y2 33
+Rli yi 0 1Meg
+Rlq yq 0 1Meg
+Rl2 y2 0 1Meg
+
+.ic V(ctrl)=2.5 V(vint)=2.5
+.options plotwinsize=0 reltol=0.0001
+.save V(x) V(ref) V(ctrl) V(vco) V(fmon) V(qa) V(qb) V(sq2) V(ydirect) V(yi) V(yq) V(y2)
+.tran 0 {TSTOP} 0 {1/(300*FBASE)} uic
+.meas tran VPP_I PP V(yi) FROM {400/FBASE} TO {TSTOP}
+.meas tran VPP_Q PP V(yq) FROM {400/FBASE} TO {TSTOP}
+.meas tran VPP_2 PP V(y2) FROM {400/FBASE} TO {TSTOP}
+.meas tran VCTRL AVG V(ctrl) FROM {400/FBASE} TO {TSTOP}
+.end
