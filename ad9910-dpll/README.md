@@ -19,21 +19,22 @@
 
 ## DPLL 模型
 
-默认参数对应原本地设计：
+默认参数对应正式固件的 24MHz TIM2、800MHz DDS 和 35us 写入延迟：
 
 ```bash
 python ad9910-dpll/tools/dpll_model.py
 ```
 
-正式固件当前按 AD9910 初始化结果为 800MHz，可通过环境变量复算：
+也可显式指定参数：
 
 ```bash
-DPLL_FSYS_HZ=800000000 DPLL_LATENCY_S=35e-6 \
+DPLL_TIMER_HZ=24000000 DPLL_FSYS_HZ=800000000 DPLL_LATENCY_S=35e-6 \
   python ad9910-dpll/tools/dpll_model.py
 ```
 
-模型覆盖 1k/10k/50k/100k 和 N=1/2；默认 1GHz 工况的最大相位误差 0.500°，
-4div 圆径向偏差约 0.0105–0.0175div。800MHz 与 5–50us 写入延迟的模型结果仍在同一量级。
+模型覆盖 1k/10k/50k/100k 和 N=1/2；正式参数下最大相位误差 1.500°，
+4div 圆径向偏差不超过 0.053div。注意 STM32F103 的 TIM2 是 16 位计数器，
+不能照搬原本地参考固件的“32 位 TIM2”假设。
 
 模型输出是算法/时序证据，不等于实物锁定验收。
 

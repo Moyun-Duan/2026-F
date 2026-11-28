@@ -26,6 +26,7 @@ void dpll_init(uint32_t timer_hz, uint32_t sysclk_hz);
 void dpll_set_mode(dpll_mode mode);
 void dpll_set_amplitude(uint8_t amplitude_div);
 void dpll_on_capture(uint32_t ccr_x, uint32_t ccr_y);
+void dpll_reset_capture(void);
 void dpll_task(uint32_t now_ms);
 void dpll_get_sample(dpll_sample *out);
 

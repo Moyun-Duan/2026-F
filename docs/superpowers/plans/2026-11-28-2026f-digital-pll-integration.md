@@ -257,7 +257,7 @@ DPLL 实现；否则会与新的 `board_analog_apply()` 重定义。
 
 - 使能 TIM2、GPIOA 时钟。
 - PA2/PA3 配置为输入浮空。
-- TIM2 Prescaler=0、CounterMode=UP、Period=0xFFFFFFFF。
+- TIM2 Prescaler=2（72 MHz / 3 = 24 MHz）、CounterMode=UP、Period=0xFFFF。
 - CH3/CH4 都是上升沿、DirectTI、无滤波。
 - CH3 开捕获中断，CH4 只捕获不中断。
 - NVIC 优先级 0，启动 CH3 IT 与 CH4 捕获。

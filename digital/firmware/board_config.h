@@ -6,7 +6,7 @@
 #define EC_CAPTURE_TIMER_HZ 36000000u
 #define EC_UART_BAUD 115200u
 #define EC_CAPTURE_PIN GPIO_PIN_6 /* PA6, TIM3_CH1, DMA1_Channel6 */
-#define EC_DPLL_TIMER_HZ 72000000u
+#define EC_DPLL_TIMER_HZ 24000000u /* TIM2 is 16-bit; prescaler 2 gives 24 MHz */
 #define EC_DPLL_X_PORT GPIOA
 #define EC_DPLL_X_PIN GPIO_PIN_2 /* TIM2_CH3 */
 #define EC_DPLL_Y_PORT GPIOA

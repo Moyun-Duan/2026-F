@@ -129,7 +129,7 @@ AD9910 的 Profile 选择保持远端“上电扫描所选 Profile”的策略�
 
 新增 `firmware/dpll.c/h`，从本地 `dpll.c` 移植，保留：
 
-- 32 位 TIM2 时基。
+- 16 位 TIM2 时基：预分频 2，计数频率 24MHz，1kHz 周期 24000 tick。
 - X 周期测量与一阶滤波。
 - `FTW = round(N·f_X·2^32/f_sys)` 频率前馈。
 - X/Y 过零时差鉴相。

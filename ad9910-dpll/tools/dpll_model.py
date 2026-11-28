@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Discrete DPLL model matching App/Src/dpll.c (72 MHz TIM2, 1 GSPS DDS,
-32-bit FTW, 16-bit POW, 50 Hz ref filter, 10 kHz update ceiling, 0.3 deg
-deadband).  Reports steady-state phase error and the equivalent circle
+"""Discrete DPLL model matching the formal firmware (configurable timer clock,
+DDS sysclk, write latency, 32-bit FTW, 16-bit POW, 10 kHz update ceiling,
+0.3 deg deadband). Reports steady-state phase error and the equivalent circle
 radial deviation for a 4 div radius."""
 import math
 import os
 
-FT = 72e6
-FSYS = float(os.environ.get("DPLL_FSYS_HZ", 1e9))
+FT = float(os.environ.get("DPLL_TIMER_HZ", 24e6))
+FSYS = float(os.environ.get("DPLL_FSYS_HZ", 8e8))
 KP = 0.35
 DEAD = 0.30
 LAT = float(os.environ.get("DPLL_LATENCY_S", 5e-6))

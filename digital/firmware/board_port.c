@@ -139,9 +139,9 @@ static void dpll_capture_init(void) {
     HAL_GPIO_Init(GPIOA, &gpio);
 
     dpll_timer.Instance = TIM2;
-    dpll_timer.Init.Prescaler = 0;
+    dpll_timer.Init.Prescaler = 2; /* TIM2 16-bit: 72 MHz / 3 = 24 MHz */
     dpll_timer.Init.CounterMode = TIM_COUNTERMODE_UP;
-    dpll_timer.Init.Period = 0xFFFFFFFFu;
+    dpll_timer.Init.Period = 0xFFFFu;
     dpll_timer.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
     dpll_timer.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
     require(HAL_TIM_IC_Init(&dpll_timer));
@@ -503,8 +503,13 @@ void HAL_TIM_IC_CaptureHalfCpltCallback(TIM_HandleTypeDef *handle) {
 }
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *handle) {
     if (handle->Instance == TIM2 && handle->Channel == HAL_TIM_ACTIVE_CHANNEL_3) {
-        dpll_on_capture(HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_3),
-                        HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_4));
+        if (__HAL_TIM_GET_FLAG(handle, TIM_FLAG_CC3OF)) {
+            __HAL_TIM_CLEAR_FLAG(handle, TIM_FLAG_CC3OF);
+            dpll_reset_capture();
+        } else {
+            dpll_on_capture(HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_3),
+                            HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_4));
+        }
     }
     if (handle->Instance == TIM3) { completed_half=1; ++capture_sequence; }
 }
