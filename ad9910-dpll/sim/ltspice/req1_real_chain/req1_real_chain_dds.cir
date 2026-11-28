@@ -1,0 +1,65 @@
+* 2026F requirement 1: real signal chain with AD9910 path and bypass path
+* Scope model: 0.5 V/div, 8 div p-p => 4 Vpp => 2 V peak.
+* MODE=1: direct-through (S1 on, S2 off). MODE=0: AD9910 path (S1 off, S2 on).
+* This copy runs MODE=0 to validate the AD9910 path.
+.param F_SRC=1k
+.param A_SRC=2
+.param F_DDS=1k
+.param PHI_DDS=0
+.param A_DDS=0.5
+.param MODE=0
+
+* Signal source with 50 ohm output resistance; scope X input.
+V1 SRC_IN 0 SINE(0 {A_SRC} {F_SRC} 0 0 0)
+R1 SRC_IN X 50
+R2 X 0 1Meg
+C1 X 0 15p
+R3 X 0 10Meg
+
+* Input buffer U1 (unity gain).
+XU1 X BUF VCC VEE BUF level2
+
+* AD9910 behavioral equivalent: module output 0.5 V peak, then 50 ohm,
+* RC reconstruction filter, and a x4 output amplifier to reach 2 V peak.
+B1 DDS 0 V={A_DDS}*sin(2*pi*{F_DDS}*time+{PHI_DDS}*pi/180)
+R4 DDS DDS_RAW 50
+R5 DDS_RAW DDSF 100
+C2 DDSF 0 1n
+R6 DDSF 0 1Meg
+XU2 DDSF DDSG_IN VCC VEE DDSG level2
+R7 DDSG_IN 0 1k
+R8 DDSG DDSG_IN 3k
+
+* Direct-through / DDS selector: S1 closed for MODE=1, S2 closed for MODE=0.
+S1 BUF SEL BUF_CTRL 0 SWMOD
+S2 DDSG SEL DDS_CTRL 0 SWMOD
+V2 BUF_CTRL 0 {MODE}
+V3 DDS_CTRL 0 {1-MODE}
+.model SWMOD SW(Ron=1 Roff=1Meg Vt=0.5 Vh=0.1)
+R10 SEL 0 1Meg
+
+* Output buffer and 50 ohm series output; scope Y input.
+XU3 SEL Y_BUF VCC VEE Y_BUF level2
+R11 Y_BUF Y 50
+R12 Y 0 1Meg
+C4 Y 0 15p
+
+* Zero-cross comparator tap to MCU (not in the Y signal path).
+B2 ZC 0 V=5*tanh(1000*V(BUF))
+R13 ZC 0 10k
+
+* Supplies for the op-amps.
+VCC VCC 0 12
+VEE VEE 0 -12
+C5 VCC 0 10u
+C6 VEE 0 10u
+
+.options plotwinsize=0
+.save V(X) V(Y) V(BUF) V(DDSG) V(SEL) V(ZC)
+.tran 0 5m 0 1u
+.meas TRAN Vx_PP PP V(X) FROM 1m TO 5m
+.meas TRAN Vy_PP PP V(Y) FROM 1m TO 5m
+.meas TRAN Vbuf_PP PP V(BUF) FROM 1m TO 5m
+.meas TRAN Vddsg_PP PP V(DDSG) FROM 1m TO 5m
+.lib UniversalOpAmp2.lib
+.end

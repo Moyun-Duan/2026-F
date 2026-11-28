@@ -1,0 +1,18 @@
+* Sallen-Key low-pass reconstruction test
+.include chip_models.lib
+.lib UniversalOpAmp2.lib
+Vcc vcc 0 12
+Vee vee 0 -12
+Vin in 0 PULSE(0 5 0 1n 1n 24.875u 49.751u)
+C0 in ac 1u
+R0 ac 0 1k
+R1 ac a 10k
+R2 a b 10k
+C1 a out 1.1n
+C2 b 0 560p
+Rb b 0 100k
+Xop out vee b out vcc OPA5
+.tran 0 20m 0 20n
+.save V(in) V(ac) V(a) V(b) V(out)
+.meas TRAN VOUTPP PP V(out) FROM 10m TO 20m
+.end

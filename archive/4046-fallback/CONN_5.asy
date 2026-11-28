@@ -1,0 +1,31 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -50 -160 50 160
+LINE Normal 50 128 82 128
+LINE Normal 50 64 82 64
+LINE Normal 50 0 82 0
+LINE Normal 50 -64 82 -64
+LINE Normal 50 -128 82 -128
+PIN 82 128 NONE 0
+PINATTR PinName +12V
+PINATTR SpiceOrder 1
+PIN 82 64 NONE 0
+PINATTR PinName -12V
+PINATTR SpiceOrder 2
+PIN 82 0 NONE 0
+PINATTR PinName +5V
+PINATTR SpiceOrder 3
+PIN 82 -64 NONE 0
+PINATTR PinName +3V3
+PINATTR SpiceOrder 4
+PIN 82 -128 NONE 0
+PINATTR PinName GND
+PINATTR SpiceOrder 5
+SYMATTR Prefix X
+SYMATTR SpiceModel CONN_5
+SYMATTR Description 5-pin power connector
+TEXT -40 140 Left 2 1 +12V
+TEXT -40 76 Left 2 2 -12V
+TEXT -40 12 Left 2 3 +5V
+TEXT -40 -52 Left 2 4 +3V3
+TEXT -40 -116 Left 2 5 GND

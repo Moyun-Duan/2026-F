@@ -1,0 +1,17 @@
+* reconstruction band-pass test
+.include chip_models.lib
+.lib UniversalOpAmp2.lib
+Vcc vcc 0 12
+Vee vee 0 -12
+Vin in 0 PULSE(0 5 0 1n 1n 24.875u 49.751u)
+R1 in a 12k
+R2 a 0 5.6k
+C1 a b 1n
+Xop out vee 0 b vcc OPA5
+R3 b out 158k
+C2 b out 100p
+.tran 0 4m 0 20n
+.save V(in) V(out) V(b)
+.meas TRAN VOUTPP PP V(out) FROM 2m TO 4m
+.meas TRAN VINPP PP V(in) FROM 2m TO 4m
+.end

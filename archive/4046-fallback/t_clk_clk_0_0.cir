@@ -1,0 +1,10 @@
+Vdd vdd 0 5
+Vd d 0 1
+Vc clk 0 PULSE(0 1 5u 1n 1n 10u 20u)
+A1 d clk clk 0 0 qn q 0 DFLOP Vhigh=1 Vlow=0
+Rq q 0 1Meg
+Rqn qn 0 1Meg
+.tran 0 40u 0 100n
+.meas TRAN Q15 FIND V(q) AT=15.5u
+.meas TRAN QN15 FIND V(qn) AT=15.5u
+.end

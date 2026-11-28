@@ -1,0 +1,60 @@
+* 2026F requirement 1: PCB-oriented subcircuits
+* OPA5 pin order: 1=OUT, 2=V-, 3=IN+, 4=IN-, 5=V+
+.subckt OPA5 out vminus inplus inminus vplus
+X1 inplus inminus vplus vminus out level2
+.ends
+
+* CMP5 pin order: 1=OUT, 2=V-, 3=IN+, 4=IN-, 5=V+
+.subckt CMP5 out vminus inplus inminus vplus
+B1 out 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus))))
+.ends
+
+* CMP6 = TLV3501 SOT-23-6: 1=-IN, 2=V-, 3=+IN, 4=V+, 5=OUT, 6=SHDN
+.subckt CMP6 out vminus inplus inminus vplus shdn
+B1 out 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus))))
+.ends
+
+* AD9910 module, 2x5 header.
+* 1=VCC3V3 2=GND 3=SCLK 4=SDIO 5=CS
+* 6=IO_UPDATE 7=RESET 8=PWR_DWN 9=OUT 10=GND
+.subckt AD9910_MOD vcc3v3 gnd1 sclk sdio cs ioupdate reset pwr_down out gnd2
+B1 out 0 V={A_DDS}*sin(2*pi*{F_DDS}*time+{PHI_DDS}*pi/180)
+R1 sclk 0 100k
+R2 sdio 0 100k
+R3 cs 0 100k
+R4 ioupdate 0 100k
+R5 reset 0 100k
+R6 pwr_down 0 100k
+R7 gnd2 0 1
+.ends
+
+.model ADG419_SW SW(Ron=35 Roff=1G Vt=0.5 Vh=0.1)
+.subckt ADG419 d s1 gnd vdd vl inn vss s2
+Binv ninv 0 V=1-V(inn)
+SW1 d s1 ninv 0 ADG419_SW
+SW2 d s2 inn 0 ADG419_SW
+.ends
+
+* ADG409BNZ used as SPDT: A and B paths paralleled, A1=0, EN high.
+* Effective Ron = 100/2 = 50 ohm; unused S3/S4 tie to GND.
+.model ADG409_SW SW(Ron=100 Roff=1G Vt=0.5 Vh=0.1)
+.subckt ADG409_SPDT d s1 gnd vdd en inn vss s2
+B1 c1 0 V=if(V(en)>2.4,1-V(inn),0)
+B2 c2 0 V=if(V(en)>2.4,V(inn),0)
+SW1A d s1 c1 0 ADG409_SW
+SW1B d s1 c1 0 ADG409_SW
+SW2A d s2 c2 0 ADG409_SW
+SW2B d s2 c2 0 ADG409_SW
+.ends
+
+.subckt CONN_2 p1 p2
+.ends
+
+.subckt CONN_2_L p1 p2
+.ends
+
+.subckt CONN_4 p1 p2 p3 p4
+.ends
+
+.subckt CONN_5 p1 p2 p3 p4 p5
+.ends

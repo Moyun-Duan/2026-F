@@ -1,0 +1,26 @@
+{
+  "raw": "..\\ltspice\\req1_real_chain\\req1_real_chain_dds.raw",
+  "xvar": "V(x)",
+  "yvar": "V(y)",
+  "volts_per_div": 0.5,
+  "window_s": [
+    0.001000543157494412,
+    0.001999543157494339
+  ],
+  "x_peak_div": 3.999763280245872,
+  "y_peak_div": 3.999168623051252,
+  "x_pp_div": 7.999526560011904,
+  "y_pp_div": 7.9983372461024995,
+  "slope": 0.999848079476359,
+  "intercept_div": -3.938874285065571e-13,
+  "line_rms_residual_div": 0.00408412745387467,
+  "max_distance_to_y_eq_x_div": 0.004106626441652552,
+  "frequency_hz": 1000.0,
+  "x_amplitude_v": 1.9998899060384672,
+  "y_amplitude_v": 1.9995881671593647,
+  "x_phase_deg": -0.00026998601421723833,
+  "y_phase_deg": -0.08301970243661572,
+  "phase_difference_deg": -0.08274971642239848,
+  "sine_fit_rms_residual_v": 2.09708601923712e-08,
+  "plot": "..\\results\\req1_real\\req1_real_dds_xy.png"
+}

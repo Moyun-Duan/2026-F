@@ -1,0 +1,23 @@
+* 2026F AD9910 digital PLL - phase-domain demo
+.lib req2_dds.lib
+.param F_SRC=90.1k
+.param F_DDS=90.1k
+.param PHASE_CMD=0
+.param ASF=0.75
+.param F_LOOP=1k
+.param ZETA=0.707
+.param KP={2*ZETA*F_LOOP}
+.param KI={2*pi*F_LOOP*F_LOOP}
+V1 X 0 SINE(0 2 {F_SRC} 0 0 0)
+BREF PHI_REF 0 V=idt(2*pi*{F_DDS})
+VPH PHASE_CMD 0 {PHASE_CMD}
+VAS ASF_CMD 0 {ASF}
+X1 PHI_REF PHASE PHASE_CMD ASF_CMD FTW POW ASF 0 STM32_DPLL F_REF={F_DDS} KP={KP} KI={KI}
+X2 FTW POW ASF PHASE OUT 0 AD9910_NCO A_FULL=2
+.tran 0 5m 4m 100n
+.options plotwinsize=0
+.save V(X) V(OUT) V(PHI_REF) V(PHASE) V(FTW) V(POW) V(ASF)
+.four 90.1k V(OUT)
+.meas TRAN VXPP PP V(X) FROM 0 TO 1m
+.meas TRAN VYPP PP V(OUT) FROM 0 TO 1m
+.end

@@ -1,0 +1,13 @@
+* DFLOP clock position, PRE/CLR low
+Vd d 0 PWL(0 0 20u 0 20.1u 5 60u 5)
+Vc clk 0 PULSE(0 5 2u 1n 1n 2u 5u)
+A1 d clk 0 0 0 q qn 0 DFLOP Vhigh=5 Vlow=0
+Rq q 0 1Meg
+Rqn qn 0 1Meg
+.tran 0 60u 0 10n
+.save V(d) V(clk) V(q) V(qn)
+.meas TRAN Q15 FIND V(q) AT=15u
+.meas TRAN Q35 FIND V(q) AT=35u
+.meas TRAN QN15 FIND V(qn) AT=15u
+.meas TRAN QN35 FIND V(qn) AT=35u
+.end

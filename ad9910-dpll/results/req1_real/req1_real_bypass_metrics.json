@@ -1,0 +1,26 @@
+{
+  "raw": "..\\ltspice\\req1_real_chain\\req1_real_chain.raw",
+  "xvar": "V(x)",
+  "yvar": "V(y)",
+  "volts_per_div": 0.5,
+  "window_s": [
+    0.001000397763018279,
+    0.001999397763018205
+  ],
+  "x_peak_div": 3.99976736799055,
+  "y_peak_div": 3.999401179499772,
+  "x_pp_div": 7.999534735554814,
+  "y_pp_div": 7.998802358993652,
+  "slope": 0.9999079359363631,
+  "intercept_div": 1.6813802781030051e-12,
+  "line_rms_residual_div": 0.0005801511763326824,
+  "max_distance_to_y_eq_x_div": 0.0006359006657901488,
+  "frequency_hz": 1000.0,
+  "x_amplitude_v": 1.9998899060384683,
+  "y_amplitude_v": 1.9997058301250055,
+  "x_phase_deg": -0.00026998601543937184,
+  "y_phase_deg": -0.012023905243268018,
+  "phase_difference_deg": -0.011753919227828646,
+  "sine_fit_rms_residual_v": 4.791180560140704e-09,
+  "plot": "..\\results\\req1_real\\req1_real_bypass_xy.png"
+}

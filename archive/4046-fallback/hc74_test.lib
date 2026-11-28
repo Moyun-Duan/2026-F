@@ -1,0 +1,5 @@
+* divider test library
+.subckt HC74B clr1 d1 clk1 pre1 q1 q1b gnd q2b q2 pre2 clk2 d2 clr2 vcc
+A1 d1 0 clk1 pre1 clr1 q1 q1b 0 DFLOP Vhigh=5 Vlow=0
+A2 d2 0 clk2 pre2 clr2 q2 q2b 0 DFLOP Vhigh=5 Vlow=0
+.ends

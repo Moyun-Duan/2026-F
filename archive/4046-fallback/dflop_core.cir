@@ -1,0 +1,13 @@
+* DFLOP core with B normalizers
+Vd d 0 5
+Vc clk 0 PULSE(0 5 100n 1n 1n 6.25u 12.5u)
+Bd nd 0 V=if(V(d)>2.5,1,0)
+Bc nc 0 V=if(V(clk)>2.5,1,0)
+A1 nd 0 nc 0 0 qnb qn 0 DFLOP
+Bq q 0 V=5*V(qn)
+Rq q 0 10k
+Rqn qnb 0 1Meg
+.tran 0 60u 0 10n
+.meas TRAN QN20 FIND V(q) AT=20u
+.meas TRAN QNB20 FIND V(qnb) AT=20u
+.end

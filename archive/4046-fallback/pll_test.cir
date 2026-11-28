@@ -1,0 +1,30 @@
+* CD4046 + 74HC74 lock test at 20.1 kHz
+.include chip_models.lib
+Vcc vcc 0 5
+Vref ref 0 PULSE(0 5 0 1n 1n 24.875u 49.751u)
+Xpll 0 0 fb vco 0 c1a c1b 0 ctrl 0 r1n r2n cp ref 0 vcc CD4046 R1VAL=31.1k C1VAL=1n KP=1
+C1 c1a c1b 1n
+R1 r1n 0 31.1k
+R2 r2n 0 100k
+Rz cp ctrl 4.7k
+Cm ctrl 0 220n
+Cr cp 0 4.7n
+Xff 0 q1b vco 0 q1 q1b 0 q2b q2 0 q1 q2b 0 vcc 74HC74
+Rq1 q1 0 10k
+Rq1b q1b 0 10k
+Rq2 q2 0 10k
+Rq2b q2b 0 10k
+Rfb fb 0 10k
+Bfb fb 0 V=V(q2)
+.tran 0 5m 0 10n
+.save V(ref) V(q1) V(q2) V(ctrl) V(vco)
+.ic V(ctrl)=2.5
+.meas TRAN VCTRL AVG V(ctrl) FROM 3m TO 5m
+.meas TRAN VQ2PP PP V(q2) FROM 3m TO 5m
+.meas TRAN VQ1PP PP V(q1) FROM 3m TO 5m
+.meas TRAN Tr WHEN V(ref)=2.5 RISE=10
+.meas TRAN Tq WHEN V(q2)=2.5 RISE=10
+.meas TRAN Tq2 WHEN V(q2)=2.5 RISE=11
+.meas TRAN Tq1f WHEN V(q1)=2.5 RISE=20
+.meas TRAN Tq2f WHEN V(q1)=2.5 RISE=21
+.end

@@ -1,0 +1,19 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal 0 0 80 200
+TEXT 40 20 Center 1.1 CONN 2
+TEXT 56 55 Right 1.1 1
+LINE Normal 60 50 80 50
+PIN 80 50 NONE 0
+PINATTR PinName 1
+PINATTR SpiceOrder 1
+TEXT 56 155 Right 1.1 2
+LINE Normal 60 150 80 150
+PIN 80 150 NONE 0
+PINATTR PinName 2
+PINATTR SpiceOrder 2
+SYMATTR Prefix X
+SYMATTR SpiceModel CONN2
+SYMATTR Description 2026F board connector CONN 2
+WINDOW 0 0 -20 Left 1.6
+WINDOW 3 0 -40 Left 1.2

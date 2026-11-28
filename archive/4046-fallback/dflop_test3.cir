@@ -1,0 +1,15 @@
+* DFLOP correct pin order test: D dummy CLK PRE CLR _Q Q com
+Vdd vdd 0 5
+Vd d 0 5
+Vdum dum 0 0
+Vc clk 0 PULSE(0 5 5u 1n 1n 10u 20u)
+A1 d dum clk 0 0 qn q 0 DFLOP
+Rq q 0 10k
+Rqn qn 0 10k
+.tran 0 40u 0 10n
+.meas TRAN Q5 FIND V(q) AT=5.5u
+.meas TRAN Q15 FIND V(q) AT=15.5u
+.meas TRAN QN15 FIND V(qn) AT=15.5u
+.meas TRAN Q25 FIND V(q) AT=25.5u
+.save V(clk) V(q) V(qn)
+.end

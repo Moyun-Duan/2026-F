@@ -1,0 +1,19 @@
+* PFD core test
+Vref ref 0 PULSE(0 5 0 1n 1n 24.875u 49.751u)
+Vfb fb 0 PULSE(0 5 6.219u 1n 1n 24.875u 49.751u)
+Bsig nsig 0 V=if(V(ref)>2.5,1,0)
+Bcomp ncomp 0 V=if(V(fb)>2.5,1,0)
+Aup 1 0 nsig 0 rst up upb 0 DFLOP Td=10n
+Adn 1 0 ncomp 0 rst dn dnb 0 DFLOP Td=10n
+Breset rx 0 V=if(V(up)>0.5,if(V(dn)>0.5,1,0),0)
+Rrst rx rst 1k
+Crst rst 0 1n
+Bcp cp 0 I={1m*(if(V(up)>0.5,1,0)-if(V(dn)>0.5,1,0))}
+Rcp cp 0 1k
+.tran 0 300u 0 10n
+.save V(ref) V(fb) V(up) V(dn) V(cp) V(rst)
+.meas TRAN UPP MAX V(up) FROM 100u TO 300u
+.meas TRAN DNP MAX V(dn) FROM 100u TO 300u
+.meas TRAN CPMAX MAX V(cp) FROM 100u TO 300u
+.meas TRAN CPMIN MIN V(cp) FROM 100u TO 300u
+.end

@@ -1,0 +1,17 @@
+* 2026F requirement 1: direct-through diagonal
+* X = input signal, Y = device output.
+* Scope: 0.5 V/div.  Target: 8 div peak-to-peak on both channels.
+* 2 V peak = 4 Vpp = 8 div.
+.param f=1k
+.param A=2
+.param phi=0
+Vx x 0 SINE(0 {A} {f} 0 0 0)
+Vy y 0 SINE(0 {A} {f} 0 0 {phi})
+.options plotwinsize=0
+.save V(x) V(y)
+.tran 0 5m 0 1u
+.meas TRAN Vx_PP PP V(x) FROM 1m TO 5m
+.meas TRAN Vy_PP PP V(y) FROM 1m TO 5m
+.meas TRAN Vx_MAX MAX V(x) FROM 1m TO 5m
+.meas TRAN Vy_MAX MAX V(y) FROM 1m TO 5m
+.end

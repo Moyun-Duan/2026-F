@@ -1,0 +1,17 @@
+* 74HC74 divide-by-4 with quadrature derivation
+.include chip_models.lib
+Vcc vcc 0 5
+Vclk clk 0 PULSE(0 5 100n 1n 1n 6.25u 12.5u)
+Xff vcc q1b clk vcc q1 q1b 0 q2b q2 vcc q1 q2b vcc vcc 74HC74
+Rq1 q1 0 10k
+Rq1b q1b 0 10k
+Rq2 q2 0 10k
+Rq2b q2b 0 10k
+.tran 0 100u 0 10n
+.meas TRAN Q1_1 FIND V(q1) AT=20u
+.meas TRAN Q1_2 FIND V(q1) AT=30u
+.meas TRAN Q2_1 FIND V(q2) AT=20u
+.meas TRAN Q2_2 FIND V(q2) AT=50u
+.end
+.meas TRAN Q1B_1 FIND V(q1b) AT=20u
+.meas TRAN Q2B_1 FIND V(q2b) AT=20u

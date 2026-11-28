@@ -1,0 +1,112 @@
+* 2026F requirement 1: PCB-oriented subcircuits
+* OPA5 pin order: 1=OUT, 2=V-, 3=IN+, 4=IN-, 5=V+
+.subckt OPA5 out vminus inplus inminus vplus
+X1 inplus inminus vplus vminus out level2
+.ends
+
+* CMP5 pin order: 1=OUT, 2=V-, 3=IN+, 4=IN-, 5=V+
+.subckt CMP5 out vminus inplus inminus vplus
+B1 out 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus))))
+.ends
+
+* CMP6 = TLV3501 SOT-23-6: 1=-IN, 2=V-, 3=+IN, 4=V+, 5=OUT, 6=SHDN
+.subckt CMP6 out vminus inplus inminus vplus shdn
+B1 out 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus))))
+.ends
+
+* AD9910 module, 2x5 header.
+* 1=VCC3V3 2=GND 3=SCLK 4=SDIO 5=CS
+* 6=IO_UPDATE 7=RESET 8=PWR_DWN 9=OUT 10=GND
+.subckt AD9910_MOD vcc3v3 gnd1 sclk sdio cs ioupdate reset pwr_down out gnd2
+B1 out 0 V={A_DDS}*sin(2*pi*{F_DDS}*time+{PHI_DDS}*pi/180)
+R1 sclk 0 100k
+R2 sdio 0 100k
+R3 cs 0 100k
+R4 ioupdate 0 100k
+R5 reset 0 100k
+R6 pwr_down 0 100k
+R7 gnd2 0 1
+.ends
+
+.model ADG419_SW SW(Ron=35 Roff=1G Vt=0.5 Vh=0.1)
+.subckt ADG419 d s1 gnd vdd vl inn vss s2
+Binv ninv 0 V=1-V(inn)
+SW1 d s1 ninv 0 ADG419_SW
+SW2 d s2 inn 0 ADG419_SW
+.ends
+
+.subckt CONN_2 p1 p2
+.ends
+
+.subckt CONN_2_L p1 p2
+.ends
+
+.subckt CONN_4 p1 p2 p3 p4
+.ends
+
+.subckt CONN_5 p1 p2 p3 p4 p5
+.ends
+
+* ---- A2/A3/A4 real-chip models ----
+
+* CD4046B: PC1/PC2 + VCO. Pin order follows CD4046.asy SpiceOrder 1..16.
+.subckt CD4046 pcp pc1 comp vco_out inh c1a c1b vss vco_in demod r1 r2 pc2 sig zener vcc
+Bph ph 0 V=idt(V(vco_in)/({R1VAL}*{C1VAL}))
+Bvco vco_out 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(ph)))
+Bdem demod 0 V=V(vco_in)
+* PC1: XOR phase comparator (voltage output, locks at 90 deg)
+Bsig nsig 0 V=if(V(sig)>2.5,1,0)
+Bcomp ncomp 0 V=if(V(comp)>2.5,1,0)
+Bpc1 pc2 0 V=5*if(V(nsig)>0.5,if(V(ncomp)>0.5,0,1),if(V(ncomp)>0.5,1,0))
+.ends
+
+* 74HC74 dual DFF, outputs level-shifted to 0/5 V.
+.subckt 74HC74 clr1 d1 clk1 pre1 q1 q1b gnd q2b q2 pre2 clk2 d2 clr2 vcc
+* 0/1 DFLOP core; normalize 0/5 inputs, level-shift outputs back to 0/5.
+* DFLOP order: D X CLK PRE CLR _Q Q COM; PRE/CLR are active-high.
+Bd1 nd1 0 V=if(V(d1)>2.5,1,0)
+Bc1 nc1 0 V=if(V(clk1)>2.5,1,0)
+Bp1 np1 0 V=if(V(pre1)>2.5,1,0)
+Br1 nr1 0 V=if(V(clr1)>2.5,1,0)
+A1 nd1 0 nc1 np1 nr1 q1b_i q1_i 0 DFLOP Td=10n
+Bq1 q1 0 V=5*V(q1_i)
+Bq1b q1b 0 V=5*V(q1b_i)
+Bd2 nd2 0 V=if(V(d2)>2.5,1,0)
+Bc2 nc2 0 V=if(V(clk2)>2.5,1,0)
+Bp2 np2 0 V=if(V(pre2)>2.5,1,0)
+Br2 nr2 0 V=if(V(clr2)>2.5,1,0)
+A2 nd2 0 nc2 np2 nr2 q2b_i q2_i 0 DFLOP Td=10n
+Bq2 q2 0 V=5*V(q2_i)
+Bq2b q2b 0 V=5*V(q2b_i)
+.ends
+
+* 74HC86 quad XOR; gate 1 used.
+.subckt 74HC86 a1 b1 y1 a2 b2 y2 gnd y3 a3 b3 y4 a4 b4 vcc
+By1 y1 0 V=5*if(V(a1)>2.5,if(V(b1)>2.5,0,1),if(V(b1)>2.5,1,0))
+By2 y2 0 V=5*if(V(a2)>2.5,if(V(b2)>2.5,0,1),if(V(b2)>2.5,1,0))
+By3 y3 0 V=5*if(V(a3)>2.5,if(V(b3)>2.5,0,1),if(V(b3)>2.5,1,0))
+By4 y4 0 V=5*if(V(a4)>2.5,if(V(b4)>2.5,0,1),if(V(b4)>2.5,1,0))
+.ends
+
+* ADG1409 4:1 analog mux; select A1:A0=00..11 -> S1..S4.
+.model ADG1409_SW SW(Ron=4 Roff=1G Vt=0.5 Vh=0.1)
+.subckt ADG1409 a0 a1 en vss s1 s2 s3 s4 d vdd gnd
+Bc1 c1 0 V=if(V(en)>2.5,if(V(a1)>2.5,0,if(V(a0)>2.5,0,1)),0)
+Bc2 c2 0 V=if(V(en)>2.5,if(V(a1)>2.5,0,if(V(a0)>2.5,1,0)),0)
+Bc3 c3 0 V=if(V(en)>2.5,if(V(a1)>2.5,if(V(a0)>2.5,0,1),0),0)
+Bc4 c4 0 V=if(V(en)>2.5,if(V(a1)>2.5,if(V(a0)>2.5,1,0),0),0)
+SW1 s1 d c1 0 ADG1409_SW
+SW2 s2 d c2 0 ADG1409_SW
+SW3 s3 d c3 0 ADG1409_SW
+SW4 s4 d c4 0 ADG1409_SW
+.ends
+
+* MCP41010 10k digital potentiometer; POS=0..255 via parameter.
+.subckt MCP41010 cs sck si vss pb0 pw0 pa0 vdd
+.param RPOT=10k POS=128
+Rpa pa0 pw0 {RPOT*(1-POS/255)}
+Rpb pw0 pb0 {RPOT*POS/255}
+.ends
+
+.subckt CONN_5S p1 p2 p3 p4 p5
+.ends

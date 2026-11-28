@@ -16,7 +16,7 @@ HAL_SOURCES = [f"stm32f1xx_hal{suffix}.c" for suffix in
 HAL_SOURCES.append("stm32f1xx_ll_fsmc.c")
 APP_SOURCES = ["core/ec_control.c", "core/lcd_dashboard.c", "firmware/main.c",
                "firmware/board_port.c", "firmware/lcd_panel.c", "firmware/lcd_view.c",
-               "firmware/ad9910.c", "firmware/touch.c"]
+               "firmware/ad9910.c", "firmware/dpll.c", "firmware/touch.c"]
 
 
 def main():

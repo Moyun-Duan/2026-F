@@ -1,0 +1,12 @@
+* CD4046 PC2 current phase characteristic
+.include chip_models.lib
+Vcc vcc 0 5
+Vref ref 0 PULSE(0 5 0 1n 1n 24.875u 49.751u)
+Vfb fb 0 PULSE(0 5 {ph} 1n 1n 24.875u 49.751u)
+Xpll 0 0 fb vco 0 c1a c1b 0 ctrl 0 r1n r2n cp ref 0 vcc CD4046 R1VAL=31.1k C1VAL=1n ICP=100u FN=20.1k
+Rcp cp 0 1k
+Rload ctrl 0 1Meg
+.tran 0 3m 0 20n
+.step param ph list 0 6.219u 12.438u 18.656u 24.875u
+.meas TRAN VCP AVG V(cp) FROM 2m TO 3m
+.end

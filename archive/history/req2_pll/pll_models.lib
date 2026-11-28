@@ -1,0 +1,41 @@
+* 2026F A2/A3/A4 behavioral PLL blocks
+* Input comparator: sine -> 0/5 square
+.subckt InputComparator in ref
+Bref ref 0 V=2.5*(1+tanh(1000*V(in)))
+.ends
+
+* Phase/frequency detector + charge pump (behavioral)
+* ref/fb are logic squares; out is a current into the loop filter.
+.subckt PfdChargePump ref fb out
+Rr ref nr 10k
+Cr nr 0 1n
+Rf fb nf 10k
+Cf nf 0 1n
+Bpd out 0 I=-{ICP}*2*(V(nr)*ddt(V(nf))-V(nf)*ddt(V(nr)))/(2*pi*{FN})
+.ends
+
+* VCO at 4x input; fmon is frequency in kHz (1 V = 1 kHz)
+.subckt LinearVco ctrl vco fmon
+Bph ph 0 V={FMIN}*time + {KV}*idt(V(ctrl))
+Bvco vco 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(ph)))
+Bf fmon 0 V=({FMIN}+{KV}*V(ctrl))/1000
+.ends
+
+* Divide-by-4 with quadrature and 2x outputs
+.subckt QuadDivider vco fmon qa qb sq2
+Bph ph 0 V=1000*idt(V(fmon))
+Bqa qa 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(ph)/4))
+Bqb qb 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(ph)/4+pi/2))
+Bsq2 sq2 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(ph)/2))
+.ends
+
+* Square-to-sine reconstruction (ideal sine; filter phase/amplitude later)
+.subckt SineReconstruction in fmon out
+Bph ph 0 V=1000*idt(V(fmon))
+Bout out 0 V=2*sin(2*pi*{RATIO}*V(ph)+{PHASE}*pi/180)
+.ends
+
+* Output gain buffer
+.subckt GainBuffer in out
+Bout out 0 V={SCALE}*V(in)
+.ends

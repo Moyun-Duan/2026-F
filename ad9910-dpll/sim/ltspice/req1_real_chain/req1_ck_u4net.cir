@@ -1,0 +1,16 @@
+* U4 input conditioning feasibility: AC-coupled attenuator + 2.5 V bias
+.param F=1k
+V1 buf 0 SINE(0 2 {F})
+C12 buf x 10u
+R16 x s 2k
+R17 s bias 2k
+V5 v5 0 5
+R18 v5 bias 10k
+R19 bias 0 10k
+C13 bias 0 10u
+.tran 0 10m 0 1u
+.save V(buf) V(s) V(bias)
+.meas TRAN SMAX MAX V(s) FROM 5m TO 10m
+.meas TRAN SMIN MIN V(s) FROM 5m TO 10m
+.meas TRAN BUFMAX MAX V(buf) FROM 5m TO 10m
+.end

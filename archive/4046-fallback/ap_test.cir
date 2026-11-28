@@ -1,0 +1,17 @@
+* first-order all-pass phase test
+.include chip_models.lib
+.lib UniversalOpAmp2.lib
+Vcc vcc 0 12
+Vee vee 0 -12
+Vin in 0 SINE(0 2 40.2k)
+C0 in apin 100n
+R0 apin 0 100k
+R1 apin inn 10k
+R2 inn out 10k
+C1 apin inp 390p
+R3 inp 0 10k
+Xop out vee inp inn vcc OPA5
+.tran 0 5m 0 10n
+.save V(in) V(apin) V(out)
+.meas TRAN VOUTPP PP V(out) FROM 3m TO 5m
+.end

@@ -1,0 +1,12 @@
+* DFLOP example-style test
+Vd d 0 PWL(0 0 20u 0 20.1u 1 60u 1)
+Vc clk 0 PULSE(0 1 2u 1n 1n 2u 5u)
+A1 d 0 clk 0 0 qn q 0 DFLOP
+Rq q 0 1Meg
+Rqn qn 0 1Meg
+.tran 0 60u 0 10n
+.meas TRAN Q15 FIND V(q) AT=15u
+.meas TRAN Q35 FIND V(q) AT=35u
+.meas TRAN QN15 FIND V(qn) AT=15u
+.meas TRAN QN35 FIND V(qn) AT=35u
+.end

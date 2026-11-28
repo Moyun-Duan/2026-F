@@ -25,11 +25,10 @@ typedef enum {
     AD9910_READBACK_FAILED
 } ad9910_status;
 
-/* STM32 board wiring: PA4=nCS, PA5=SCLK, PA7=bidirectional SDIO,
- * PA2=I/O_UPDATE, PA3=MASTER_RESET. Use 3.3 V logic and common GND.
+/* STM32 board wiring: PB12=nCS, PB13=SCLK, PB15=bidirectional SDIO,
+ * PC6=I/O_UPDATE, PC7=MASTER_RESET. Use 3.3 V logic and common GND.
  * Startup detects the selected RF profile. Keep the PROFILE inputs stable
- * and leave I/O_RESET and EXT_PWR_DWN inactive. Keep the Flash CS on PC0
- * deasserted (high) before using the shared PA5/PA7 pins.
+ * and leave I/O_RESET and EXT_PWR_DWN inactive.
  * multiplier=0 uses a driven REFCLK in bypass (60 MHz to 1 GHz).
  * Boot/explicit setup operation; waits for reset and clock settling.
  */
@@ -45,6 +44,8 @@ bool ad9910_set_output(uint32_t frequency_millihz, int32_t phase_mdeg,
                        uint16_t amplitude_14bit);
 bool ad9910_set_div(uint32_t frequency_millihz, int32_t phase_mdeg,
                     uint8_t div);
+/* No readback: intended for the closed-loop profile updates. */
+bool ad9910_write_profile_fast(uint16_t asf, uint16_t pow, uint32_t ftw);
 bool ad9910_mute(void);
 
 /* Cached last successful communications result, not a live hardware check. */

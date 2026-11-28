@@ -1,0 +1,31 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -50 -160 50 160
+LINE Normal 50 128 82 128
+LINE Normal 50 64 82 64
+LINE Normal 50 0 82 0
+LINE Normal 50 -64 82 -64
+LINE Normal 50 -128 82 -128
+PIN 82 128 NONE 0
+PINATTR PinName 1
+PINATTR SpiceOrder 1
+PIN 82 64 NONE 0
+PINATTR PinName 2
+PINATTR SpiceOrder 2
+PIN 82 0 NONE 0
+PINATTR PinName 3
+PINATTR SpiceOrder 3
+PIN 82 -64 NONE 0
+PINATTR PinName 4
+PINATTR SpiceOrder 4
+PIN 82 -128 NONE 0
+PINATTR PinName 5
+PINATTR SpiceOrder 5
+SYMATTR Prefix X
+SYMATTR SpiceModel CONN_5S
+SYMATTR Description 5-pin signal/control header
+TEXT -40 140 Left 2 1
+TEXT -40 76 Left 2 2
+TEXT -40 12 Left 2 3
+TEXT -40 -52 Left 2 4
+TEXT -40 -116 Left 2 5

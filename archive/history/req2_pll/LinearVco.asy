@@ -1,0 +1,22 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -60 -50 60 70
+LINE Normal -60 0 -80 0
+LINE Normal 60 0 80 0
+LINE Normal 60 48 80 48
+PIN -80 0 NONE 0
+PINATTR PinName CTRL
+PINATTR SpiceOrder 1
+PIN 80 0 NONE 0
+PINATTR PinName VCO
+PINATTR SpiceOrder 2
+PIN 80 48 NONE 0
+PINATTR PinName FMON
+PINATTR SpiceOrder 3
+SYMATTR Prefix X
+SYMATTR SpiceModel LinearVco
+SYMATTR Description Linear VCO, 4x input, fmon in kHz
+TEXT -70 16 Left 2 CTRL
+TEXT 30 16 Left 2 VCO
+TEXT 30 64 Left 2 FMON
+TEXT 0 -40 Center 2 VCO 4x
