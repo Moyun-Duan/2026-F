@@ -1,0 +1,27 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal 0 0 360 240
+TEXT 180 30 Center 1.6 POWER BOARD
+TEXT 180 58 Center 1.0 LM2596 +5 V / MC34063 -12 V
+TEXT 180 82 Center 1.0 see power_board.asc
+TEXT 340 50 Right 1.1 VCC +12
+PIN 360 60 NONE 0
+PINATTR PinName VCC
+PINATTR SpiceOrder 1
+TEXT 340 110 Right 1.1 VEE -12
+PIN 360 120 NONE 0
+PINATTR PinName VEE
+PINATTR SpiceOrder 2
+TEXT 340 170 Right 1.1 5V
+PIN 360 180 NONE 0
+PINATTR PinName 5V
+PINATTR SpiceOrder 3
+TEXT 340 230 Right 1.1 GND
+PIN 360 240 NONE 0
+PINATTR PinName GND
+PINATTR SpiceOrder 4
+SYMATTR Prefix X
+SYMATTR SpiceModel PWR_BLOCK
+SYMATTR Description ideal rail block for the system simulation
+WINDOW 0 0 -20 Left 1.6
+WINDOW 3 0 -40 Left 1.2

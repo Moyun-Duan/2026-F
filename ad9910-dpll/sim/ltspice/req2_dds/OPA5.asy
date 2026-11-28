@@ -1,0 +1,32 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -80 -100 80 100
+LINE Normal 80 0 112 0
+LINE Normal 0 100 0 112
+LINE Normal -80 32 -112 32
+LINE Normal -80 -32 -112 -32
+LINE Normal 0 -100 0 -112
+PIN 112 0 NONE 0
+PINATTR PinName OUT
+PINATTR SpiceOrder 1
+PIN 0 112 NONE 0
+PINATTR PinName V-
+PINATTR SpiceOrder 2
+PIN -112 32 NONE 0
+PINATTR PinName IN+
+PINATTR SpiceOrder 3
+PIN -112 -32 NONE 0
+PINATTR PinName IN-
+PINATTR SpiceOrder 4
+PIN 0 -112 NONE 0
+PINATTR PinName V+
+PINATTR SpiceOrder 5
+SYMATTR Prefix X
+SYMATTR SpiceModel OPA5
+SYMATTR Description Single op-amp, 5 pins, SOT-23-5
+TEXT -70 44 Left 2 3 IN+
+TEXT -70 -20 Left 2 4 IN-
+TEXT -30 -80 Left 2 5 V+
+TEXT -30 76 Left 2 2 V-
+TEXT 74 12 Right 2 1 OUT
+TEXT 0 -50 Center 2 OPA192

@@ -1,0 +1,65 @@
+* 2026F requirement 2-4: Wildfire Guide (physical JP7/JP8) + AD9910
+* Electrical pins are the used header positions; unused holes are drawn only.
+
+.subckt STM32F103VET6_BOARD jp8_5v jp8_3v3 jp8_gnd jp8_gnd2 jp8_cs jp8_sck jp8_mosi jp8_ioupd jp8_rst jp8_pwrdn jp7_zcin jp7_zcdds on_key1 on_key2 on_tpad on_led on_beep on_uart_tx on_uart_rx
+V33 jp8_3v3 jp8_gnd 3.3
+Rg2 jp8_gnd2 jp8_gnd 0.01
+R5 jp8_5v jp8_gnd 1G
+Rcs jp8_cs jp8_gnd 1G
+Rsck jp8_sck jp8_gnd 1G
+Rmosi jp8_mosi jp8_gnd 1G
+Riou jp8_ioupd jp8_gnd 1G
+Rrst jp8_rst jp8_gnd 1G
+Rpwr jp8_pwrdn jp8_gnd 1G
+Rzci jp7_zcin jp8_gnd 1G
+Rzcd jp7_zcdds jp8_gnd 1G
+Rk1 on_key1 jp8_gnd 1G
+Rk2 on_key2 jp8_gnd 1G
+Rtp on_tpad jp8_gnd 1G
+Rled on_led jp8_gnd 1G
+Rbeep on_beep jp8_gnd 1G
+Rtx on_uart_tx jp8_gnd 1G
+Rrx on_uart_rx jp8_gnd 1G
+.ends
+
+* AD9910 module, 2x5 header.  1=VCC3V3 2=GND 3=SCLK 4=SDIO 5=CS
+* 6=IO_UPDATE 7=RESET 8=PWR_DWN 9=OUT 10=GND
+.subckt AD9910_MOD vcc3v3 gnd1 sclk sdio cs ioupdate reset pwr_down out gnd2
+B1 out 0 V={A_DDS}*sin(2*pi*{F_DDS}*time+{PHI_DDS}*pi/180)
+R1 sclk 0 100k
+R2 sdio 0 100k
+R3 cs 0 100k
+R4 ioupdate 0 100k
+R5 reset 0 100k
+R6 pwr_down 0 100k
+R7 gnd2 0 1
+.ends
+
+* OPA5 pin order: 1=OUT, 2=V-, 3=IN+, 4=IN-, 5=V+
+.subckt OPA5 out vminus inplus inminus vplus
+X1 inplus inminus vplus vminus out level2
+.ends
+
+* CMP6 = TLV3501 SOT-23-6: 1=-IN, 2=V-, 3=+IN, 4=V+, 5=OUT, 6=SHDN
+.subckt CMP6 out vminus inplus inminus vplus shdn
+B1 out 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus))))
+.ends
+
+* Phase-domain digital PLL model of the STM32 firmware.
+* phi_ref/phi_dds in radians; ftw in Hz; pow in radians; asf 0..1.
+* Type-2 loop: wn and zeta are set by KP/KI in the schematic.
+.subckt STM32_DPLL phi_ref phi_dds phase_cmd asf_cmd ftw pow asf gnd
+.param F_REF=20.1k KP=1414 KI=6.283e6 KPP=0
+B_err err gnd V=V(phi_ref)-V(phi_dds)
+B_int integ gnd V=idt(V(err))
+B_ftw ftw gnd V={F_REF}+{KP}*V(err)+{KI}*V(integ)
+B_pow pow gnd V=V(phase_cmd)+{KPP}*V(err)
+B_asf asf gnd V=V(asf_cmd)
+.ends
+
+* Behavioral AD9910 NCO: ideal 32-bit FTW / 16-bit POW / 14-bit ASF.
+.subckt AD9910_NCO ftw pow asf phase out gnd
+.param A_FULL=2
+B_ph phase gnd V=idt(2*pi*V(ftw))
+B_out out gnd V={A_FULL}*V(asf)*sin(V(phase)+V(pow))
+.ends

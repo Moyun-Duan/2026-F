@@ -1,0 +1,32 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -140 -60 60 120
+LINE Normal -140 0 -80 0
+LINE Normal -140 48 -160 48
+LINE Normal 60 -16 80 -16
+LINE Normal 60 48 80 48
+LINE Normal 60 112 80 112
+PIN -80 0 NONE 0
+PINATTR PinName VCO
+PINATTR SpiceOrder 1
+PIN -160 48 NONE 0
+PINATTR PinName FMON
+PINATTR SpiceOrder 2
+PIN 80 -16 NONE 0
+PINATTR PinName QA
+PINATTR SpiceOrder 3
+PIN 80 48 NONE 0
+PINATTR PinName QB
+PINATTR SpiceOrder 4
+PIN 80 112 NONE 0
+PINATTR PinName SQ2
+PINATTR SpiceOrder 5
+SYMATTR Prefix X
+SYMATTR SpiceModel QuadDivider
+SYMATTR Description Divide-by-4 quadrature and 2x outputs
+TEXT -70 16 Left 2 VCO
+TEXT -130 64 Left 2 FMON
+TEXT 30 0 Left 2 QA
+TEXT 30 64 Left 2 QB
+TEXT 30 128 Left 2 SQ2
+TEXT 0 -50 Center 2 DIV/4

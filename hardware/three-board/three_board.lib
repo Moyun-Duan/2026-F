@@ -1,0 +1,193 @@
+* 2026F wide-left Wildfire Guide symbol
+.subckt STM32F103VET6_BOARD b12 b13 b15 c6 c7 b8 gnd 5v 3v3 a2 a3 key1 key2 tpad led beep tx rx
+V33 3v3 gnd 3.3
+R5 5v gnd 1G
+Rb12 b12 gnd 1G
+Rb13 b13 gnd 1G
+Rb15 b15 gnd 1G
+Rc6 c6 gnd 1G
+Rc7 c7 gnd 1G
+Rb8 b8 gnd 1G
+Ra2 a2 gnd 1G
+Ra3 a3 gnd 1G
+Rk1 key1 gnd 1G
+Rk2 key2 gnd 1G
+Rtp tpad gnd 1G
+Rled led gnd 1G
+Rbeep beep gnd 1G
+Rtx tx gnd 1G
+Rrx rx gnd 1G
+.ends
+
+* AD9910 module, 2x5 header.  1=VCC3V3 2=GND 3=SCLK 4=SDIO 5=CS
+* 6=IO_UPDATE 7=RESET 8=PWR_DWN 9=OUT 10=GND
+.subckt AD9910_MOD vcc3v3 gnd1 sclk sdio cs ioupdate reset pwr_down out gnd2
+B1 out 0 V={A_DDS}*sin(2*pi*{F_DDS}*time+{PHI_DDS}*pi/180)
+R1 sclk 0 100k
+R2 sdio 0 100k
+R3 cs 0 100k
+R4 ioupdate 0 100k
+R5 reset 0 100k
+R6 pwr_down 0 100k
+R7 gnd2 0 1
+.ends
+
+* OPA192-equivalent 5-pin opamp
+.subckt OPA5 out vminus inplus inminus vplus
+X1 inplus inminus vplus vminus out level2 Avol=1e6 GBW=10Meg Slew=20Meg
+.ends
+
+* CMP6 = TLV3501 SOT-23-6: 1=-IN, 2=V-, 3=+IN, 4=V+, 5=OUT, 6=SHDN
+.subckt CMP6 out vminus inplus inminus vplus shdn
+B1 out 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus))))
+.ends
+
+* Phase-domain digital PLL model of the STM32 firmware.
+* phi_ref/phi_dds in radians; ftw in Hz; pow in radians; asf 0..1.
+* Type-2 loop: wn and zeta are set by KP/KI in the schematic.
+.subckt STM32_DPLL phi_ref phi_dds phase_cmd asf_cmd ftw pow asf gnd
+.param F_REF=20.1k KP=1414 KI=6.283e6 KPP=0
+B_err err gnd V=V(phi_ref)-V(phi_dds)
+B_int integ gnd V=idt(V(err))
+B_ftw ftw gnd V={F_REF}+{KP}*V(err)+{KI}*V(integ)
+B_pow pow gnd V=V(phase_cmd)+{KPP}*V(err)
+B_asf asf gnd V=V(asf_cmd)
+.ends
+
+* Behavioral AD9910 NCO: ideal 32-bit FTW / 16-bit POW / 14-bit ASF.
+.subckt AD9910_NCO ftw pow asf phase out gnd
+.param A_FULL=2
+B_ph phase gnd V=idt(2*pi*V(ftw))
+B_out out gnd V={A_FULL}*V(asf)*sin(V(phase)+V(pow))
+.ends
+
+* 2026F board-level AD9910: physical SPI pins + behavioural NCO control port
+.subckt AD9910_CTRL vcc3v3 gnd1 sclk sdio cs ioupdate reset pwr_down out gnd2 ftw pow asf
+B_ph phase 0 V=idt(2*pi*V(ftw))
+B_out out 0 V=0.5*V(asf)*sin(V(phase)+V(pow))
+R1 sclk 0 100k
+R2 sdio 0 100k
+R3 cs 0 100k
+R4 ioupdate 0 100k
+R5 reset 0 100k
+R6 pwr_down 0 100k
+R7 gnd2 0 1
+.ends
+
+* 2026F real-feedback STM32 firmware block with calibration trims
+.subckt STM32_FW_DPLL ftwd powd asfd gnd
+.param F_DDS=20.1k KP=1414 KI=6.283e6 PHASE_CMD=pi/2 ASF=1 F_SYS=1G T_SPI=5u T_CMP=100n PHI_TRIM=0 ASF_TRIM=1
+.param PHI_CHAIN={atan(F_DDS/1.59Meg)+atan(F_DDS/2.5Meg)+2*atan(F_DDS/10Meg)}
+B_REF phi_ref gnd V=idt(2*pi*{F_DDS})+{PHASE_CMD}
+B_PHACC phi_dds gnd V=idt(2*pi*V(ftwd))
+B_ERR err gnd V=delay(V(phi_ref),{T_CMP})-delay(V(phi_dds),{T_CMP})+{PHI_CHAIN}+{PHI_TRIM}
+B_INT integ gnd V=idt(V(err))
+B_FTW ftw gnd V={F_DDS}+{KP}*V(err)+{KI}*V(integ)
+B_POW pow gnd V=0
+B_ASF asf gnd V={ASF}*{ASF_TRIM}
+B_FQ ftwq gnd V=floor(V(ftw)/{F_SYS}*4294967296+0.5)/4294967296*{F_SYS}
+B_PQ powq gnd V=floor(V(pow)/(2*pi)*65536+0.5)/65536*2*pi
+B_AQ asfq gnd V=floor(V(asf)*16384+0.5)/16384
+B_FD ftwd gnd V=delay(V(ftwq),{T_SPI})
+B_PD powd gnd V=delay(V(powq),{T_SPI})
+B_AD asfd gnd V=delay(V(asfq),{T_SPI})
+.ends
+
+* ANALOG_FE removed: the front end is drawn as discrete parts in board_*.asc
+
+
+.subckt CMP6_REAL out vminus inplus inminus vplus shdn
+.param VOS=6m TD=4.5n
+B1 n 0 V=0.5*V(vplus)*(1+tanh(1000*(V(inplus)-V(inminus)-{VOS})))
+B2 out 0 V=delay(V(n),{TD})
+.ends
+
+* 2026F AD9910 normal-version module: P2 2x13, used controls only
+.subckt AD9910_MODULE v5 gnd out ftwd powd asfd reset pwrd ioupdate sdio sclk csb
+B_ph phase 0 V=idt(2*pi*V(ftwd))
+B_out out 0 V=0.5*V(asfd)*sin(V(phase)+V(powd))
+Rreset reset 0 1Meg
+Rpwrd pwrd 0 1Meg
+Riou ioupdate 0 1Meg
+Rsdio sdio 0 1Meg
+Rsclk sclk 0 1Meg
+Rcsb csb 0 1Meg
+.ends
+
+* ADG409BNZ as SPDT: A/B paths paralleled, A0=MODE, EN=+5 V, A1=GND
+.model ADG409_SW SW(Ron=100 Roff=1G Vt=0.5 Vh=0.1)
+.subckt ADG409_SPDT d s1 gnd vdd en inn vss s2
+B1 c1 0 V=if(V(en)>2.4,1-V(inn),0)
+B2 c2 0 V=if(V(en)>2.4,V(inn),0)
+SW1A d s1 c1 0 ADG409_SW
+SW1B d s1 c1 0 ADG409_SW
+SW2A d s2 c2 0 ADG409_SW
+SW2B d s2 c2 0 ADG409_SW
+.ends
+
+* ---------------------------------------------------------------- 2026F connectors
+.subckt CONN2 p1 p2
+R1 p1 0 1G
+R2 p2 0 1G
+.ends
+.subckt CONN3 p1 p2 p3
+R1 p1 0 1G
+R2 p2 0 1G
+R3 p3 0 1G
+.ends
+.subckt CONN4 p1 p2 p3 p4
+R1 p1 0 1G
+R2 p2 0 1G
+R3 p3 0 1G
+R4 p4 0 1G
+.ends
+.subckt CONN6 p1 p2 p3 p4 p5 p6
+R1 p1 0 1G
+R2 p2 0 1G
+R3 p3 0 1G
+R4 p4 0 1G
+R5 p5 0 1G
+R6 p6 0 1G
+.ends
+.subckt BNC s g
+Rs s 0 1G
+Rg g 0 1G
+.ends
+
+* ---------------------------------------------------------------- power board blocks
+.model 1N5822 D(Is=5e-5 N=1.05 Rs=0.02 Cjo=300p Vj=0.45 M=0.4)
+.model LEDP D(Is=1e-18 N=1.7 Rs=8 Cjo=20p Vj=1.9 M=0.3)
+
+.subckt PWR_BLOCK vcc vee v5 gnd
+V1 vcci gnd 12
+R1 vcci vcc 0.05
+V2 vee gnd -12
+V3 v5i gnd 5
+R3 v5i v5 0.05
+.ends
+
+* LM2596-ADJ: large-signal averaged buck.  External L/C/D and the FB
+* divider are the real circuit; D is the switch duty.
+.subckt LM2596_AVG vin sw fb gnd onoff
+Rfb fb gnd 1G
+Roff onoff gnd 1G
+Bref ref gnd V=1.23*(1-exp(-time/2m))
+Beraw eraw gnd V=20*(V(ref)-V(fb))
+Rerr eraw err 10k
+Cerr err gnd 1u
+Bd d gnd V=limit(V(err),0.02,0.90)
+Bsw swx gnd V=V(vin)*V(d)
+Rsw swx sw 0.05
+.ends
+
+* MC34063 inverting: functional negative-rail model.  The real L/D/C and
+* the MC34063 power stage are drawn on the board; this model only enforces
+* the -12.1 V rail with a 0.35 ohm output resistance for the load test.
+.subckt MC34063_INV_AVG vin sw fb vee ct lx
+Vsns lx 0 0
+Rct ct vee 1G
+Rfb fb vee 1G
+Rsw sw 0 1G
+Bsrc veei 0 V=-12.1*(1-exp(-time/5m))
+Rout veei vee 0.35
+.ends

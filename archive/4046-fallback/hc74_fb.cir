@@ -1,0 +1,18 @@
+* 74HC74 divide-by-4 with feedback
+.include chip_models.lib
+Vcc vcc 0 5
+Vclk clk 0 PULSE(0 5 100n 1n 1n 6.25u 12.5u)
+Vrst rst 0 PULSE(5 0 1u 1n 1n 1 1m)
+Xff rst q1b clk 0 q1 q1b 0 q2b q2 0 q1 q2b rst vcc 74HC74
+Rq1 q1 0 10k
+Rq1b q1b 0 10k
+Rq2 q2 0 10k
+Rq2b q2b 0 10k
+.tran 0 100u 0 10n
+.meas TRAN Q1_20 FIND V(q1) AT=20u
+.meas TRAN Q1_30 FIND V(q1) AT=30u
+.meas TRAN Q2_20 FIND V(q2) AT=20u
+.meas TRAN Q2_50 FIND V(q2) AT=50u
+.meas TRAN Q1B_20 FIND V(q1b) AT=20u
+.meas TRAN Q1B_30 FIND V(q1b) AT=30u
+.end

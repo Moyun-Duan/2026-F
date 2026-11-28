@@ -1,0 +1,35 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -60 -80 60 80
+LINE Normal -90 32 -60 32
+LINE Normal -90 -32 -60 -32
+LINE Normal 0 -110 0 -80
+LINE Normal 0 80 0 110
+LINE Normal 60 0 90 0
+LINE Normal 40 80 40 110
+PIN 90 0 NONE 0
+PINATTR PinName OUT
+PINATTR SpiceOrder 1
+PIN 0 110 NONE 0
+PINATTR PinName V-
+PINATTR SpiceOrder 2
+PIN -90 32 NONE 0
+PINATTR PinName IN+
+PINATTR SpiceOrder 3
+PIN -90 -32 NONE 0
+PINATTR PinName IN-
+PINATTR SpiceOrder 4
+PIN 0 -110 NONE 0
+PINATTR PinName V+
+PINATTR SpiceOrder 5
+PIN 40 110 NONE 0
+PINATTR PinName SHDN
+PINATTR SpiceOrder 6
+TEXT -52 38 Left 1.5 +
+TEXT -52 -26 Left 1.5 -
+TEXT 0 0 Center 1.2 TLV3501
+SYMATTR Prefix X
+SYMATTR SpiceModel CMP6_REAL
+SYMATTR Description TLV3501, 6 mV offset, 4.5 ns delay
+WINDOW 0 70 -95 Left 1.8
+WINDOW 3 0 -120 Invisible 2

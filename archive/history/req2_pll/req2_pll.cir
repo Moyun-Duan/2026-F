@@ -1,0 +1,44 @@
+* 2026F requirement 2: behavioral PLL quadrature source
+* VCO runs at 4x input; quad divider gives QA/QB (0/90 deg) and SQ2 (2x).
+.param FIN=20.1k
+.param FBASE=20.1k
+.param FMIN=2*FBASE
+.param KV=0.8*FBASE
+.param ICP=100u
+.param RZERO=4.7k
+.param CMAIN=470n*10k/FBASE
+.param CRIPPLE=10n*10k/FBASE
+
+* input sine and ideal reference phase
+V1 in 0 SINE(0 2 {FIN})
+Bref ref 0 V=2.5*(1+tanh(1000*V(in)))
+
+* VCO phase in cycles: FMIN*t + KV*integral(ctrl-2.5)
+Bphv phv 0 V={FMIN}*time + {KV}*idt(V(ctrl))
+
+* phase error in cycles, wrapped to [-0.5,0.5)
+Berr err 0 V=sin(2*pi*({FIN}*time - V(phv)/4))
+* charge pump current into loop filter
+Bpd 0 ctrl I={ICP}*V(err)
+
+* passive lead-lag loop filter
+Rzero ctrl vint {RZERO}
+Cmain vint 0 {CMAIN}
+Cripple ctrl 0 {CRIPPLE}
+
+* VCO and divider outputs (ideal sines for the first check)
+Bvco vco 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(phv)))
+Bqa qa 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(phv)/4))
+Bqb qb 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(phv)/4+pi/2))
+Bsq2 sq2 0 V=2.5+2.5*tanh(1000*sin(2*pi*V(phv)/2))
+
+* ideal sine reconstruction (filter phase/amplitude not yet included)
+Byi yi 0 V=2*sin(2*pi*V(phv)/4)
+Byq yq 0 V=2*sin(2*pi*V(phv)/4+pi/2)
+By2 y2 0 V=2*sin(2*pi*V(phv)/2)
+
+.ic V(ctrl)=2.5 V(vint)=2.5
+.options plotwinsize=0
+.tran 0 5m 0 50n uic
+.save V(in) V(ctrl) V(qa) V(qb) V(yi) V(yq) V(y2) V(vco) V(sq2)
+.end

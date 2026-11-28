@@ -1,0 +1,9 @@
+.subckt MYSUB a b
+R1 a b 1k
+.ends
+V1 a 0 5
+X1 a b MYSUB
+R2 b 0 1k
+.tran 0 1m 0 1u
+.meas TRAN VB FIND V(b) AT=0.5m
+.end

@@ -1,0 +1,13 @@
+* 74HC86 quadrature and 2f derivation
+.include chip_models.lib
+Vcc vcc 0 5
+Vq2 q2 0 PULSE(0 5 0 1n 1n 24.875u 49.751u)
+Vq1 q1 0 PULSE(0 5 0 1n 1n 12.4375u 24.875u)
+Xxor q2 q1 y90 q2 y90 y2 0 y3 q2 q1 y4 q2 q1 vcc 74HC86
+R1 y90 0 10k
+R2 y2 0 10k
+R3 y3 0 10k
+R4 y4 0 10k
+.tran 0 1m 0 10n
+.save V(q2) V(q1) V(y90) V(y2)
+.end

@@ -1,0 +1,21 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal 0 0 100 100
+CIRCLE Normal 20 20 80 80
+CIRCLE Normal 44 44 56 56
+LINE Normal 80 50 120 50
+LINE Normal 80 100 120 100
+TEXT 50 12 Center 1.1 BNC
+TEXT 8 62 Left 1.0 SIG
+TEXT 58 92 Right 1.0 GND
+PIN 120 50 NONE 0
+PINATTR PinName SIG
+PINATTR SpiceOrder 1
+PIN 120 100 NONE 0
+PINATTR PinName GND
+PINATTR SpiceOrder 2
+SYMATTR Prefix X
+SYMATTR SpiceModel BNC
+SYMATTR Description 2026F BNC/SMA coax connector (signal + shell)
+WINDOW 0 0 -20 Left 1.6
+WINDOW 3 0 -40 Left 1.2

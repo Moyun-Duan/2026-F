@@ -92,7 +92,7 @@ STM32: PB12=nCS, PB13=SCLK, PB15=bidirectional SDIO,
 Run:
 
 ```bash
-"D:/Programming/Keil_v5/UV4/UV4.exe" -b "G:/学习/电赛/elec_proj/2026-F/digital/MDK-ARM/ec_f103_hal.uvprojx" -t F103_Guide_HAL -o "G:/学习/电赛/elec_proj/2026-F/digital/build/keil_ad9910.log"
+"D:/Programming/Keil_v5/UV4/UV4.exe" -b "./2026-F/digital/MDK-ARM/ec_f103_hal.uvprojx" -t F103_Guide_HAL -o "./2026-F/digital/build/keil_ad9910.log"
 ```
 
 Expected: 日志含 `0 Error(s)`。本任务不调用新 API。
@@ -364,7 +364,7 @@ return (ec_capabilities){true, ad9910_ready(), EC_CALIBRATED_VISION_AVAILABLE};
 Keil：
 
 ```bash
-"D:/Programming/Keil_v5/UV4/UV4.exe" -b "G:/学习/电赛/elec_proj/2026-F/digital/MDK-ARM/ec_f103_hal.uvprojx" -t F103_Guide_HAL -o "G:/学习/电赛/elec_proj/2026-F/digital/build/keil_dpll.log"
+"D:/Programming/Keil_v5/UV4/UV4.exe" -b "./2026-F/digital/MDK-ARM/ec_f103_hal.uvprojx" -t F103_Guide_HAL -o "./2026-F/digital/build/keil_dpll.log"
 ```
 
 Expected: `0 Error(s)`。

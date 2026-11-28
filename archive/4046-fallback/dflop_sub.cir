@@ -1,0 +1,9 @@
+.include dflop_sub.lib
+Vd d 0 5
+Vc clk 0 PULSE(0 5 5u 1n 1n 10u 20u)
+XT d clk q qn TT
+Rq q 0 1Meg
+Rqn qn 0 1Meg
+.tran 0 30u 0 10n
+.meas TRAN Q15 FIND V(q) AT=15.5u
+.end

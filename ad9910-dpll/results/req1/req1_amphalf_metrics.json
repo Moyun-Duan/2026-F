@@ -1,0 +1,26 @@
+{
+  "raw": "C:\\Temp\\req1cases\\amphalf.raw",
+  "xvar": "V(x)",
+  "yvar": "V(y)",
+  "volts_per_div": 0.5,
+  "window_s": [
+    0.001000310719994778,
+    0.001999310719994704
+  ],
+  "x_peak_div": 3.999992376963554,
+  "y_peak_div": 1.9999961884817774,
+  "x_pp_div": 7.999984753927106,
+  "y_pp_div": 3.9999923769635535,
+  "slope": 0.5,
+  "intercept_div": -6.001819241003069e-18,
+  "line_rms_residual_div": 2.441416010373671e-16,
+  "max_distance_to_y_eq_x_div": 1.4142108672227125,
+  "frequency_hz": 1000.0,
+  "x_amplitude_v": 2.0000000000000004,
+  "y_amplitude_v": 1.0000000000000002,
+  "x_phase_deg": 2.842170943040401e-14,
+  "y_phase_deg": 2.842170943040401e-14,
+  "phase_difference_deg": 0.0,
+  "sine_fit_rms_residual_v": 2.8480371271166623e-15,
+  "plot": "..\\results\\req1\\req1_amphalf_xy.png"
+}

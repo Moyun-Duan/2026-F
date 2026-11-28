@@ -1,0 +1,26 @@
+Version 4
+SymbolType CELL
+RECTANGLE Normal -50 -140 50 140
+LINE Normal 50 96 82 96
+LINE Normal 50 32 82 32
+LINE Normal 50 -32 82 -32
+LINE Normal 50 -96 82 -96
+PIN 82 96 NONE 0
+PINATTR PinName +12V
+PINATTR SpiceOrder 1
+PIN 82 32 NONE 0
+PINATTR PinName -12V
+PINATTR SpiceOrder 2
+PIN 82 -32 NONE 0
+PINATTR PinName +3V3
+PINATTR SpiceOrder 3
+PIN 82 -96 NONE 0
+PINATTR PinName GND
+PINATTR SpiceOrder 4
+SYMATTR Prefix X
+SYMATTR SpiceModel CONN_4
+SYMATTR Description 4-pin power connector
+TEXT -40 108 Left 2 1 +12V
+TEXT -40 44 Left 2 2 -12V
+TEXT -40 -20 Left 2 3 +3V3
+TEXT -40 -84 Left 2 4 GND

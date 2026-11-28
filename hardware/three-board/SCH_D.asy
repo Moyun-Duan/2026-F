@@ -1,0 +1,20 @@
+Version 4
+SymbolType CELL
+LINE Normal 15 0 15 40
+LINE Normal 15 40 15 80
+LINE Normal 0 80 30 80
+LINE Normal 0 80 30 40
+LINE Normal 30 40 0 0
+TEXT 36 28 Left 1.0 A
+TEXT 36 72 Left 1.0 K
+PIN 15 0 NONE 0
+PINATTR PinName A
+PINATTR SpiceOrder 1
+PIN 15 80 NONE 0
+PINATTR PinName K
+PINATTR SpiceOrder 2
+SYMATTR Prefix D
+SYMATTR Value 1N5822
+SYMATTR Description Schottky diode, 2026F power board
+WINDOW 0 55 16 Left 1.5
+WINDOW 3 55 56 Left 1.5
