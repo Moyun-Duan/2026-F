@@ -413,6 +413,11 @@
               <FilePath>..\firmware\ad9910.c</FilePath>
             </File>
             <File>
+              <FileName>dpll.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\firmware\dpll.c</FilePath>
+            </File>
+            <File>
               <FileName>touch.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\touch.c</FilePath>
