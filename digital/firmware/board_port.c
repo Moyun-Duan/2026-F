@@ -1,12 +1,14 @@
 #include "board_port.h"
 #include "ad9910.h"
 #include "board_config.h"
+#include "dpll.h"
 #include "lcd_view.h"
 #include "touch.h"
 #include <stdio.h>
 #include <string.h>
 
 static TIM_HandleTypeDef timer;
+static TIM_HandleTypeDef dpll_timer;
 static DMA_HandleTypeDef capture_dma;
 static UART_HandleTypeDef uart;
 static uint16_t captures[128];
@@ -126,6 +128,37 @@ static void uart_init(void) {
     require(HAL_UART_Receive_IT(&uart, &rx_byte, 1));
 }
 
+static void dpll_capture_init(void) {
+    TIM_IC_InitTypeDef ic = {0};
+    GPIO_InitTypeDef gpio = {0};
+
+    __HAL_RCC_TIM2_CLK_ENABLE();
+    gpio.Pin = EC_DPLL_X_PIN | EC_DPLL_Y_PIN;
+    gpio.Mode = GPIO_MODE_INPUT;
+    gpio.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+    dpll_timer.Instance = TIM2;
+    dpll_timer.Init.Prescaler = 0;
+    dpll_timer.Init.CounterMode = TIM_COUNTERMODE_UP;
+    dpll_timer.Init.Period = 0xFFFFFFFFu;
+    dpll_timer.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+    dpll_timer.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+    require(HAL_TIM_IC_Init(&dpll_timer));
+
+    ic.ICPolarity = TIM_INPUTCHANNELPOLARITY_RISING;
+    ic.ICSelection = TIM_ICSELECTION_DIRECTTI;
+    ic.ICPrescaler = TIM_ICPSC_DIV1;
+    ic.ICFilter = 0;
+    require(HAL_TIM_IC_ConfigChannel(&dpll_timer, &ic, TIM_CHANNEL_3));
+    require(HAL_TIM_IC_ConfigChannel(&dpll_timer, &ic, TIM_CHANNEL_4));
+
+    HAL_NVIC_SetPriority(TIM2_IRQn, 0, 0);
+    HAL_NVIC_EnableIRQ(TIM2_IRQn);
+    require(HAL_TIM_IC_Start_IT(&dpll_timer, TIM_CHANNEL_3));
+    require(HAL_TIM_IC_Start(&dpll_timer, TIM_CHANNEL_4));
+}
+
 static void capture_init(void) {
     TIM_IC_InitTypeDef ic = {0};
     GPIO_InitTypeDef gpio = {0};
@@ -167,11 +200,13 @@ void board_init(void) {
 #endif
     uart_init(); lcd_view_init(); touch_init();
     (void)ad9910_init(AD9910_DEFAULT_REFCLK_HZ, AD9910_DEFAULT_MULTIPLIER);
+    dpll_init(EC_DPLL_TIMER_HZ, ad9910_sysclk_hz());
+    dpll_capture_init();
     capture_init();
 }
 
 ec_capabilities board_capabilities(void) {
-    return (ec_capabilities){EC_ANALOG_CONTROL_AVAILABLE, ad9910_ready(),
+    return (ec_capabilities){true, ad9910_ready(),
                              EC_CALIBRATED_VISION_AVAILABLE};
 }
 
@@ -311,7 +346,9 @@ static bool apply_output(const ec_output *output) {
             (void)board_analog_apply(&off);
             return false;
         }
-    } else if (controls.page != LCD_DDS && ad9910_ready() && !ad9910_mute()) {
+    } else if (controls.page != LCD_DDS &&
+               (output->route == EC_OUTPUT_OFF || output->route == EC_OUTPUT_PROBE) &&
+               ad9910_ready() && !ad9910_mute()) {
         const ec_output off = {0};
         (void)board_analog_apply(&off);
         return false;
@@ -321,8 +358,11 @@ static bool apply_output(const ec_output *output) {
 
 void board_poll(ec_app *app) {
     ec_inputs input = {0};
+    dpll_sample dpll;
     uint32_t now_ms = HAL_GetTick();
     capture_poll(now_ms);
+    dpll_task(now_ms);
+    dpll_get_sample(&dpll);
     while (rx_tail != rx_head) {
         uint8_t c = rx_ring[rx_tail];
         rx_tail = (uint8_t)((rx_tail+1u) % sizeof(rx_ring));
@@ -340,9 +380,10 @@ void board_poll(ec_app *app) {
             if (ec_button_step(&buttons[i], levels[i], now_ms) && controls.page != LCD_CAL)
                 start_shape(app, (ec_shape)i, true, now_ms);
     }
-    input.wired_frequency_valid = ec_frequency_fresh(&meter, now_ms);
-    input.wired_millihz = meter.millihz;
-    input.wired_timestamp_ms = meter.timestamp_ms;
+    input.wired_frequency_valid =
+        dpll.signal_ok && (uint32_t)(now_ms-dpll.timestamp_ms) <= 200u;
+    input.wired_millihz = dpll.reference_millihz;
+    input.wired_timestamp_ms = dpll.timestamp_ms;
     input.pll_locked = board_pll_locked();
     input.input_disconnected = board_input_disconnected();
     {
@@ -368,7 +409,7 @@ void board_poll(ec_app *app) {
             "t=%lu state=%s fault=%u shape=%u amp=%u freq_mHz=%lu valid=%u dma_drop=%lu hold5s=%u lcd_id=%04X dds=%u dds_mHz=%lu\r\n",
             (unsigned long)now_ms, ec_state_name(app->state), (unsigned)app->fault,
             (unsigned)app->output.shape, (unsigned)app->output.amplitude_div,
-            (unsigned long)meter.millihz, (unsigned)input.wired_frequency_valid,
+            (unsigned long)dpll.reference_millihz, (unsigned)input.wired_frequency_valid,
             (unsigned long)dropped_blocks, (unsigned)app->hold_qualified,
             (unsigned)lcd_view_panel_id(), (unsigned)ad9910_get_status(),
             (unsigned long)controls.dds_frequency_millihz);
@@ -381,41 +422,69 @@ void board_poll(ec_app *app) {
     lcd_view_poll(app, &input, &controls, now_ms, dropped_blocks);
 }
 
-#if EC_ANALOG_CONTROL_AVAILABLE
 bool board_analog_apply(const ec_output *output) {
-    static uint32_t active_bus;
-    static uint32_t enable_at_ms;
-    if (!output->enabled || output->route == EC_OUTPUT_PROBE) {
-        GPIOD->BSRR = Y_ENABLE_PIN;
-        GPIOC->BRR = Y_BUS_MASK;
-        active_bus = 0;
+    static dpll_mode active_mode = DPLL_OFF;
+    static uint8_t active_div;
+    dpll_mode mode;
+
+    if (controls.page == LCD_DDS) {
+        if (active_mode != DPLL_OFF) {
+            dpll_set_mode(DPLL_OFF);
+            active_mode = DPLL_OFF;
+        }
         return true;
     }
 
-    uint32_t mode = output->route == EC_OUTPUT_INDEPENDENT ? 4u : (uint32_t)output->shape + 1u;
-    uint32_t amplitude = (uint32_t)output->amplitude_div / 2u - 1u;
-    uint32_t bus = (mode << 8) | (amplitude << 11);
-    if (bus != active_bus) {
-        GPIOD->BSRR = Y_ENABLE_PIN;
-        GPIOC->BSRR = ((Y_BUS_MASK & ~bus) << 16) | bus;
-        active_bus = bus;
-        enable_at_ms = HAL_GetTick() + 2u;
+    if (output->route == EC_OUTPUT_INDEPENDENT) {
+        if (active_mode != DPLL_OFF) {
+            dpll_set_mode(DPLL_OFF);
+            active_mode = DPLL_OFF;
+        }
+        return true; /* bench_output() owns the DDS profile in this route */
     }
-    if ((int32_t)(HAL_GetTick() - enable_at_ms) >= 0) GPIOD->BRR = Y_ENABLE_PIN;
-    return true;
+
+    if (output->route == EC_OUTPUT_WIRED && output->shape != EC_DIRECT) {
+        if (!ad9910_ready()) return false;
+        mode = output->shape == EC_CIRCLE ? DPLL_CIRCLE : DPLL_INFINITY;
+        if (active_mode != mode) {
+            dpll_set_mode(mode);
+            active_mode = mode;
+        }
+        if (active_div != output->amplitude_div) {
+            dpll_set_amplitude(output->amplitude_div);
+            active_div = output->amplitude_div;
+        }
+        return true;
+    }
+
+    if (output->route == EC_OUTPUT_WIRED && output->shape == EC_DIRECT) {
+        if (active_mode != DPLL_DIRECT) {
+            dpll_set_mode(DPLL_DIRECT);
+            active_mode = DPLL_DIRECT;
+        }
+        return ad9910_ready() ? ad9910_mute() : true;
+    }
+
+    if (active_mode != DPLL_OFF) {
+        dpll_set_mode(DPLL_OFF);
+        active_mode = DPLL_OFF;
+    }
+    return ad9910_ready() ? ad9910_mute() : true;
 }
-bool board_pll_locked(void) { return (GPIOC->IDR & PLL_LOCK_PIN) != 0; }
-bool board_input_disconnected(void) { return (GPIOC->IDR & INPUT_DISCONNECTED_PIN) != 0; }
-#else
-__weak bool board_analog_apply(const ec_output *output) { return !output->enabled; }
-__weak bool board_pll_locked(void) { return false; }
-__weak bool board_input_disconnected(void) { return false; }
-#endif
+
+bool board_pll_locked(void) {
+    dpll_sample sample;
+    dpll_get_sample(&sample);
+    return sample.signal_ok && sample.locked;
+}
+
+bool board_input_disconnected(void) { return false; }
 __weak bool board_visual_read(ec_visual_sample *sample) { (void)sample; return false; }
 
 void board_error(void) { __disable_irq(); for (;;) { } }
 void USART1_IRQHandler(void) { HAL_UART_IRQHandler(&uart); }
 void DMA1_Channel6_IRQHandler(void) { HAL_DMA_IRQHandler(&capture_dma); }
+void TIM2_IRQHandler(void) { HAL_TIM_IRQHandler(&dpll_timer); }
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *handle) {
     uint8_t next;
     if (handle->Instance != USART1) return;
@@ -433,7 +502,11 @@ void HAL_TIM_IC_CaptureHalfCpltCallback(TIM_HandleTypeDef *handle) {
     if (handle->Instance==TIM3) { completed_half=0; ++capture_sequence; }
 }
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *handle) {
-    if (handle->Instance==TIM3) { completed_half=1; ++capture_sequence; }
+    if (handle->Instance == TIM2 && handle->Channel == HAL_TIM_ACTIVE_CHANNEL_3) {
+        dpll_on_capture(HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_3),
+                        HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_4));
+    }
+    if (handle->Instance == TIM3) { completed_half=1; ++capture_sequence; }
 }
 void HAL_TIM_ErrorCallback(TIM_HandleTypeDef *handle) {
     if (handle->Instance==TIM3) capture_error=true;
