@@ -1,5 +1,7 @@
 # 2026-F 数字锁相环合并实施计划
 
+> PR #1 合入时的设计快照。下文实施步骤和当时的参数用于追溯。当前固件基于 16 位 TIM2，24 MHz 时基，Y 反馈通过 DMA1 Channel 7。最新接线与构建以[数字锁相接入](../../../digital/DPLL接入.md)为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在队友的 `2026-F` 仓库内，以 `digital/` 为正式固件基座接入本地 AD9910 数字 DPLL，并按增量方式归档本地硬件、仿真和历史成果。

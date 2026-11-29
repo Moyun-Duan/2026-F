@@ -13,7 +13,7 @@ typedef enum { EC_OUTPUT_OFF, EC_OUTPUT_WIRED, EC_OUTPUT_PROBE,
                EC_OUTPUT_INDEPENDENT } ec_route;
 
 typedef struct {
-    bool analog_control;
+    bool wired_control;
     bool independent_source;
     bool calibrated_vision;
 } ec_capabilities;
@@ -24,7 +24,7 @@ typedef struct {
     int32_t phase_error_mdeg; /* Y phase minus target; sign calibrated by vision port */
     uint16_t height_mdiv, fit_error_mdiv, drift_mdiv, confidence_permille;
     ec_shape shape;
-    bool frequency_valid, geometry_valid;
+    bool frequency_valid, geometry_valid, phase_sign_valid;
 } ec_visual_sample;
 
 typedef struct {
@@ -40,6 +40,7 @@ typedef struct {
     ec_shape shape;
     bool enabled;
     uint8_t amplitude_div;
+    uint16_t amplitude_gain_permille;
     uint32_t reference_millihz, output_millihz;
     int32_t phase_mdeg;
 } ec_output;
@@ -50,7 +51,8 @@ typedef struct {
     ec_fault fault;
     ec_output output;
     uint32_t acquisition_start_ms, verify_start_ms, hold_start_ms;
-    uint32_t last_frame_id;
+    uint32_t last_frame_id, last_frame_ms;
+    int32_t visual_trim_millihz;
     uint16_t verified_frames;
     bool automatic, seen_frame, success_pulse, hold_qualified;
 } ec_app;

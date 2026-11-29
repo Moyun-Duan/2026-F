@@ -1,5 +1,7 @@
 # 01A 真实信号链 .asc 操作教程
 
+> 本文对应早期单板 ASC。下文的 J 编号、供电与 MODE 电平保存该模型口径；三板实物用[三板接线](../../hardware/three-board/设计与仿真.md)和[正式 DPLL 接口](../../digital/DPLL接入.md)。
+
 本教程只讲怎么打开、看懂、运行和修改这个封装级原理图：
 
 - 工程文件：`sim/ltspice/req1_real_chain/req1_real_chain.asc`

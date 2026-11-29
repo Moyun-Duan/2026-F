@@ -1,80 +1,44 @@
-# 数字锁相环接入说明
+# 正式数字锁相环接入
 
-- 固件入口：`firmware/main.c`
-- DPLL：`firmware/dpll.c` / `firmware/dpll.h`
-- 板级桥接：`firmware/board_port.c`
-- AD9910 快速写入：`firmware/ad9910.c` 的 `ad9910_write_profile_fast()`
+本页适用于 `digital/MDK-ARM/ec_f103_hal.uvprojx`。STM32 通过 X/Y 过零反馈实现数字锁相，AD9910 合成 Y。POWER、X、Y 三板承担电源、缓冲、整形、选择和输出放大。旧模拟锁相环留作历史对照。
 
-## 引脚
+## 接线
 
-| 功能 | STM32 引脚 | 外设 |
-|---|---|---|
-| X 过零 | PA2 | TIM2_CH3，上升沿捕获中断 |
-| Y 过零 | PA3 | TIM2_CH4，直接捕获 |
-| AD9910 CS | PB12 | GPIO 输出，低有效 |
-| AD9910 SCLK | PB13 | GPIO 位操作时钟 |
-| AD9910 SDIO | PB15 | 双向 |
-| AD9910 IO_UPDATE | PC6 | GPIO 输出 |
-| AD9910 RESET | PC7 | GPIO 输出，高有效 |
+| 功能 | 指南者 | 接到 |
+| --- | --- | --- |
+| X 过零 | `PA2 / JP5-5 / TIM2_CH3` | X 板 J5 的 A2 |
+| Y 过零 | `PA3 / JP5-7 / TIM2_CH4` | Y 板 J5 的 A3 |
+| DDS 片选、时钟、数据 | `PB12/13/15 / JP3-1/2/4` | Y 板 J2-1/2/3 |
+| DDS 更新、复位 | `PC6/7 / JP3-5/6` | Y 板 J2-4/5 |
+| Y 通路选择 | `PA4 / JP4-1` | Y 板 **J4-2 MODE**。高选 DDS，低选 XBUF |
+| 断线触点 | `PC4 / JP4-8` | 输入座独立检测触点。拔掉输入时触点闭合到 3.3 V |
+| 公共地 | `GND / JP3-10` | X/Y 板逻辑地、Y 板 J2-6 |
 
-AD9910 上电初始化仍会扫描所选 Profile，并对 CFR/Profile 做读回校验。DPLL 的快速更新只写当前扫描到的 Profile，不做每次回读。
+换线前断电，移除旧台架接在 PA2/PA3、PA4/PA5/PA7 上的 DDS 控制线。装 `MODE` 线时取下 Y 板 J4 跳帽，J4-1 和 J4-3 分别是 +5 V 和 GND。PA2/PA3 使用经分压并实测无越限的 3.3 V 逻辑，接比较器输出前核对峰值与过冲。NWDZ 与 2×13 模型模块的排针见[接口映射](接口映射.md)和[三板说明](../hardware/three-board/设计与仿真.md)。
 
-## 模式
+## 模式与输出控制
 
-| 模式 | N | 目标相位 | 执行 |
-|---|---:|---:|---|
-| `DPLL_DIRECT` | — | — | 只测 X 频率，不驱动 DDS；直通由 U5 硬件选择 |
-| `DPLL_CIRCLE` | 1 | 90° | DPLL 控制 AD9910，形成圆/椭圆 |
-| `DPLL_INFINITY` | 2 | 0° | DPLL 控制 AD9910，形成“∞” |
-| `DPLL_OFF` | — | — | 停止相位环写 DDS |
+| 模式 | Y 通路 | 行为 |
+| --- | --- | --- |
+| `WIRED LINE` | XBUF | 经 X 板缓冲真实直通，固定 8 div 初始标定。收到有效 X 后使能直通 |
+| `WIRED CIRCLE` | DDS | 同频，目标 Y 滞后 X 90° |
+| `WIRED INF` | DDS | 目标 Y 相位锁到 X 的两倍相位，稳定形成对称横向 ∞ |
+| `DDS` | DDS | 独立设频与静音，用于示波器摸底 |
+| `AUTO` | DDS | `TIM2` 不参与调频。需物理断线确认与有效视觉帧，采用光学频率及图形反馈 |
+| `STOP` / 故障 | DDS | 退出闭环并将 DDS 幅度置零。U5 的 EN 由硬件维持有效 |
 
-目标相位是在 Y 输出比较器处观察到的相位。DDS 后级滤波、放大和缓冲的相移由闭环吸收。
+要求 4 在有线 DDS 模式下设 2/4/6/8 div。幅度字按 Y 频率和档位查 [ASF 标定表](firmware/ad9910.c)，默认数值是 1:2:3:4 的比例起点。无论切换到哪种 DDS 模式，Y 反馈比较器都要看得到模拟选择器之后的输出。
 
-## 控制流
+## 捕获与锁定
 
-1. TIM2_CH3 捕获 X 上升沿。
-2. 由相邻 X 边沿算周期和 `f_X`。TIM2 为 16 位，预分频 2 后时基 24MHz；
-   1kHz 周期 24000 tick，100kHz 为 240 tick。
-3. FTW 前馈：
+- CPU 72 MHz，APB1 分频为 2，TIM2 内核仍为 72 MHz。TIM2 的 `PSC=2`，计数时基 **24 MHz**，为 16 位。1 kHz 周期为 24,000 tick，100 kHz 为 240 tick。200 kHz Y 每周期 120 tick，单个计时 tick 约 3°。
+- CH3 中断采集 X 时间戳及状态。CH4 通过 DMA1 Channel 7 写 16 项循环缓冲，由 X 中断读取最近两个已完成的 Y 时间戳。先核对实测 Y 周期与目标频率比，再做相位判断，防止 1× 或 3× 被误认成 2×。X 过捕获使当前测量窗失效。
+- 中断做整数累计，主循环处理频率、相位、DDS 写入。频率前馈按 `FTW = round(fY × 2^32 / fSYSCLK)`，相位环微调 FTW 与 POW。更新窗最高 4 kHz，Profile 快速写入不逐次回读。初始 Profile 自动检测与 DDS 台架控制保留读回校验。
+- 锁定要求实际 Y 周期有效，且相位误差按时间戳分辨率放宽后仍连续满足 200 ms。约 6 ms 缺少 X 则静音；Y 反馈持续无效约 30 ms 后静音，约 100 ms 后重试。捕获和重试时仅短时带信号，以便 Y 反馈建立。
+- `DPLL_Y_MINUS_X_DELAY_NS` 默认为 0。测得 Y 比较链比 X 多的传播延时后，以纳秒配置该值，核对频段两端及各幅度档。PA6 单独保留为 DDS 页台架输入，TIM3 仍为 36 MHz。
 
-$$
-FTW=\operatorname{round}\left(\frac{N f_X 2^{32}}{f_{\mathrm{sysclk}}}\right)
-$$
+## 验证口径
 
-4. 读取 CH4 最近一次 Y 过零，按 Y 周期折算相位误差。
-5. 一阶滤波、0.3° 死区后调整 POW。
-6. 捕获中断只更新状态和 pending 标志；`dpll_task()` 在主循环调用
-   `ad9910_write_profile_fast()`。
-7. `|e|<1°` 持续 200ms 判定锁定；50ms 无 X 捕获判丢信号。
+用 `python digital/tools/build.py --keil` 编译并运行软件测试。DPLL C 回归用 24 MHz 时间戳覆盖 991 个 X 标称频点、12 个同频与倍频工况，还覆盖错频反馈、输入丢失、换频和驱动失败。35 µs 模拟更新延迟和约 105 ppm 时钟差下，所测工况稳态模拟相位误差峰值为 0.364°。正式板级闭环需依[上板测试流程](上板测试流程.md)用实际比较器、AD9910 和示波器验证。
 
-`f_sysclk` 使用 `ad9910_sysclk_hz()` 的实际初始化结果，不硬编码 1GHz。
-当前工程默认 `40MHz × 20 = 800MHz`；必须用示波器确认模块时钟与输出频率。
-
-## 直通与 DDS 选择
-
-U5 ADG409 的 `MODE` 仍由 Y 板 J4 跳线控制：
-
-- 要求 1 直通：J4 选 XBUF，固件进入 `DPLL_DIRECT` 并静音 DDS；
-- 要求 2–4：J4 选 DDS，固件进入圆/无穷模式；
-- 自动模式：必须先固定为 DDS 后再启动。
-
-固件目前不控制 `MODE`。要实现按键自动切换直通/DDS，需要为 `MODE` 分配一个 MCU GPIO，并增加对应板级代码。
-
-## 构建
-
-```bash
-"D:/Programming/Keil_v5/UV4/UV4.exe" -b \
-  "digital/MDK-ARM/ec_f103_hal.uvprojx" \
-  -t F103_Guide_HAL -o digital/build/keil_dpll.log
-```
-
-已验证结果：`0 Error(s), 0 Warning(s)`。
-
-主机测试脚本仍由 `tools/build.py` 提供，但本机缺少 host GCC，因此本次只完成 Keil 编译和控制核心源码的保留，未宣称主机测试通过。
-
-## 限制
-
-- 未在实物 X/Y 板上验证锁定和全频段稳定。
-- AD9910 的 800MHz 时钟、输出 1–200kHz、四档实际幅度都待示波器测量。
-- 快速 Profile 写入使用 GPIO 位操作，更新率上限 10kHz；高占空比下需实测 CPU 余量。
-- 要求 5 仍缺少摄像头、图像识别和独立频率捕获。
+断线自动见[视觉原型](vision/README.md)。当前摄像头处理和 UART 可联调。真实 X-Y 显示下的自动探测激励、相位反馈和 10 s / 5 s 仍需实物验证。

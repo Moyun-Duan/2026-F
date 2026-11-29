@@ -4,7 +4,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| `4046-fallback/` | CD74HC4046A 模拟 PLL fallback 的 LTspice 源和原器件表 |
+| `4046-fallback/` | CD74HC4046A 模拟 PLL 备选方案的历史原理图与器件表 |
 | `history/req2_pll/` | 本地早期行为级模拟 PLL 源 |
 | `history/ref_pII/` | 早期参考工程 |
 | `history/多通道芯片方案/` | OPA4228/TLV3502/ADG409 备选方案图 |
@@ -15,7 +15,7 @@
 归档内容不代表当前口径：
 
 - 正式有线路线是 AD9910 数字 DPLL；
-- 模拟 PLL 保留为对照；
+- 模拟 PLL 方案已停用，原始数据保留供追溯；
 - 所有 `.raw`、编译产物和过程截图未纳入归档。
 
 当前状态见 [../PROJECT_STATUS.md](../PROJECT_STATUS.md)。

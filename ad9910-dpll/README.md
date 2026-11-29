@@ -19,7 +19,7 @@
 
 ## DPLL 模型
 
-默认参数对应正式固件的 24MHz TIM2、800MHz DDS 和 35us 写入延迟：
+默认模型按 24 MHz TIM2、800 MHz DDS 和 35 µs 写入延迟运行：
 
 ```bash
 python ad9910-dpll/tools/dpll_model.py
@@ -36,11 +36,11 @@ DPLL_TIMER_HZ=24000000 DPLL_FSYS_HZ=800000000 DPLL_LATENCY_S=35e-6 \
 4div 圆径向偏差不超过 0.053div。注意 STM32F103 的 TIM2 是 16 位计数器，
 不能照搬原本地参考固件的“32 位 TIM2”假设。
 
-模型输出是算法/时序证据，不等于实物锁定验收。
+上面是合入时的离散模型结果。现行固件的事务时序、捕获检查和 C 回归见[数字锁相接入](../digital/DPLL接入.md)，实际锁定由三板实测确认。
 
 ## 正式固件与参考固件的关系
 
-- 正式固件复用远端 `digital/` 的状态机、LCD、触控、按键和 AD9910 初始化；
+- 正式固件在 `digital/`，含 HAL、LCD、触控、AD9910 初始化和数字锁相；
 - 本目录 `firmware/refbase/` 提供 DPLL 算法和本地硬件接线的历史实现；
 - 两边引脚和 AD9910 时钟配置可能不同，以 `PROJECT_STATUS.md` 和 `digital/DPLL接入.md` 为准；
 - 修改正式固件时，不直接覆盖本目录的参考实现。

@@ -90,7 +90,8 @@ static void test_wired(void) {
     CHECK(ec_app_start(&app,EC_DIRECT,false,202));
     in.pll_locked=false; in.wired_timestamp_ms=202;
     ec_app_tick(&app,&in,202);
-    CHECK(app.state==EC_WIRED_RUN);
+    CHECK(app.state==EC_WIRED_RUN && app.output.amplitude_div==8);
+    CHECK(!ec_app_set_amplitude(&app,2)); /* physical unity bypass */
     passed("wired phase modes, PLL unlock, stale capture, four amplitude levels");
 }
 
@@ -190,10 +191,40 @@ static void test_error_limits(void) {
     passed("amplitude, strict drift, phase, confidence and actuator failure boundaries");
 }
 
+static void test_visual_feedback(void) {
+    ec_app app=all_features();
+    CHECK(ec_app_start(&app,EC_CIRCLE,true,100));
+    ec_inputs in=good_visual(EC_CIRCLE,99,100);
+    ec_app_tick(&app,&in,100);
+    CHECK(app.output.route==EC_OUTPUT_PROBE && !app.output.enabled);
+
+    in=good_visual(EC_CIRCLE,120,101);
+    in.visual.phase_error_mdeg=3000;
+    in.visual.height_mdiv=7600;
+    ec_app_tick(&app,&in,120);
+    CHECK(app.output.enabled && app.output.route==EC_OUTPUT_INDEPENDENT);
+    CHECK(app.output.phase_mdeg==90000 && app.output.output_millihz==37600000u);
+    CHECK(app.output.amplitude_gain_permille==1025);
+
+    in.visual.frame_id=102;
+    in.visual.timestamp_ms=150;
+    in.visual.phase_sign_valid=true;
+    ec_app_tick(&app,&in,150);
+    CHECK(app.output.phase_mdeg==88500 && app.output.output_millihz==37599994u);
+    CHECK(app.output.amplitude_gain_permille==1050);
+
+    in.visual.timestamp_ms=400; /* replay with a forged fresh timestamp */
+    ec_app_tick(&app,&in,400);
+    CHECK(!app.output.enabled && app.output.route==EC_OUTPUT_PROBE);
+    CHECK(app.output.phase_mdeg==90000 && app.output.amplitude_gain_permille==1000);
+    passed("pre-run/replayed frames rejected, optical amplitude and signed frequency/phase correction");
+}
+
 int main(void) {
     test_buttons(); test_frequency(); test_wired(); test_missing_hardware();
     test_isolation_and_timeout(); test_false_success();
     test_hold_and_loss(0); test_hold_and_loss(UINT32_MAX-100u); test_error_limits();
+    test_visual_feedback();
     printf("ALL %u TEST GROUPS PASSED; simulated inputs only, not hardware validation.\n",checks);
     return 0;
 }

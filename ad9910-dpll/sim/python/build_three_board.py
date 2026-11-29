@@ -7,7 +7,7 @@ Boards
   Y     : AD9910 module + x4 + U5 ADG409 + U3 buffer + Y zero-cross -> A3
 
 The analog blocks are the validated req2_dds front end, split and translated;
-the module stays the delivered normal-version P2 2x13 package.  Board-to-board
+the model uses the normal-version P2 2x13 package. Board-to-board
 links are net labels at the connector pins (NET MAP in each drawing).
 """
 from __future__ import annotations
@@ -18,9 +18,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "2026F" / "sim" / "ltspice" / "three_board"
-SRC = ROOT / "2026F" / "sim" / "ltspice" / "req2_dds"
-PY = ROOT / "2026F" / "sim" / "python"
+OUT = ROOT / "hardware" / "three-board"
+SRC = ROOT / "ad9910-dpll" / "sim" / "ltspice" / "req2_dds"
+PY = Path(__file__).resolve().parent
 sys.path.insert(0, str(PY))
 
 import build_board_v2 as v2  # noqa: E402

@@ -1,5 +1,7 @@
 # 03 野火指南者 PCB 丝印外置接口与 AD9910 数字 PLL
 
+> 本文描述历史板级模型。正式接线由[接口映射](../../digital/接口映射.md)维护，当前数字锁相使用 TIM2 16 位、24 MHz。文中的 P2 2×13 和已到货 NWDZ 模块分别核对，仿真针组不得直接作为实物接地表。
+
 > **2026-11-21 更正（模块侧）**：到货的是 **AD9910 EVAL BD · NWDZ · DDS V1.1**，控制座是 **J2 双排针**，不是本文 §2 那张 `P2 2×13` 表所依据的"AD9910 普通版"。STM32 侧的 GPIO（B12/B13/B15/C6/C7）**不变**，模块侧针名与静态处理请以 [05_AD9910模块Bringup_STM32例程与触摸UI.md](05_AD9910模块Bringup_STM32例程与触摸UI.md) §2 为准；本文其余内容（板级封装、前端、DPLL 仿真）不受影响。
 
 - 日期：2026-10-31
@@ -76,7 +78,7 @@ LTspice 符号是 **850×860 的“SIGNAL HEADERS”功能符号**：
 - **I2S/SPI2** 的 `B12/B13/B14/B15`、`C6/C7/B8` 同时是摄像头/WiFi 网络；本方案摄像头/WiFi 不接，全部让给 AD9910。
 - **I2C1/2-USART2/3** 的 `A2/A3` 同时是摄像头 RRST/OE；摄像头不接。
 - **VREF/SDIO/SPI1/JP8/LCD** 不用，保留丝印位置；`6路ADC` 不用。
-- 若必须用板载摄像头，I2S/SPI2 和 I2C 的上述孔都被占用，需改 SPI1（`A5/A7`，CS 用 `A4`）+ PB6/PB7 输入捕获；这时接线要重新对照丝印。
+- 正式接线保留板载 CAMERA 接口空置。视觉端从外部摄像头采集并传送屏幕测量，详细接口见[上板测试](../../digital/上板测试流程.md)。
 
 **电平**：A2/A3 是 3.3 V 输入；比较器 0–5 V 输出经 10 k/20 k 分压到 0–3.33 V。实物比较器按 `01A_真实信号链_ASC操作.md` 的 2.5 V 偏置/交流耦合；接线图里的 `IN− = 0` 只是行为级检查。
 
@@ -93,7 +95,7 @@ LTspice 符号是 **850×860 的“SIGNAL HEADERS”功能符号**：
 | 文件 | 用途 |
 |---|---|
 | `STM32F103VET6_BOARD.asy` | 850×860 信号排针符号：右侧四块 VREF/SDIO、I2S/SPI2、SPI1、I2C1/2；ONBOARD 等保留 |
-| `AD9910_MODULE.asy` | 到货普通版：P2 2×13 全表、J1/JP1 5 V、P3 并行口、40M/J3/J4 SMA；行为 NCO 控制口 |
+| `AD9910_MODULE.asy` | 普通版模型：P2 2×13 全表、J1/JP1 5 V、P3 并行口、40M/J3/J4 SMA；行为 NCO 控制口 |
 | `OPA192.asy`、`TLV3501.asy` | 分立前端的 5 脚运放/6 脚比较器符号 |
 | `req2_dds.lib` | 器件模型（OPA5/CMP6_REAL）+ 普通版模块 + STM32 固件行为块；不再有 `ANALOG_FE` 黑盒 |
 | `board_a2.asc`、`board_a3.asc`、`board_a4_025/05/075/1.asc` | 板级闭环：STM32 板符号 + AD9910 普通版 + **逐器件前端** + 固件 DPLL |
@@ -104,10 +106,10 @@ cd "ad9910-dpll/sim/ltspice/req2_dds"
 "G:/Program Files/ADI/Ltspice/LTspice.exe" -b -ascii board_a2.asc
 
 # 或从任意 .asc 无头出图（默认离屏、自动退出）
-cd "."
-python 2026F/sim/python/ltspice_export.py \
-  2026F/sim/ltspice/req2_dds/board_a2.asc \
-  2026F/sim/results/req2_dds/board_sim_schematic.png \
+cd ../../..
+python ad9910-dpll/sim/python/ltspice_export.py \
+  ad9910-dpll/sim/ltspice/req2_dds/board_a2.asc \
+  ad9910-dpll/results/req2_dds/board_sim_schematic.png \
   --scale 2 --window-size 1800x1400
 ```
 
@@ -158,7 +160,7 @@ POW = PHASE_CMD + KPP·error
 - **100 ns 零交叉捕获延迟**（比较器/捕获路径）；比较器输出用同名网络 A2/A3 标注，按板丝印接到 MCU 捕获脚（固件块内用 100 ns 延迟模拟）。
 - 前端不再用 `ANALOG_FE` 黑盒：R/C/OPA192/TLV3501 逐器件画在图中，BOM 单列在左下；X 由 20.1/90.1 kHz 参考源给出。
 - **U5 ADG409BNZ 已并入本图**（req1 的直通支路和 req2 的 DDS 支路共用一块板）：U1 的 XBUF→U5 S1，U2 的 DDSG→U5 S2，U5 D→U3 IN+；A/B 两组并联，A0=MODE、EN=+5 V、A1=GND、S3/S4=GND，Ron≈50 Ω；R15 100 kΩ 下拉。MODE=0 为直通，MODE=1 为 DDS；整机不再分两张独立电路。
-- 直通模式（MODE=0）实测：Xpp=7.9995 div、Ypp=7.9792 div，幅度误差 0.0204 div；DDS 模式指标见下表。
+- 直通模式（MODE=0）仿真：Xpp=7.9995 div、Ypp=7.9792 div，幅度误差 0.0204 div；DDS 模式仿真指标见下表。
 
 此时环路看到的是**延迟后的 NCO 相位**，因此 5 µs 不再造成假相移，而是被环路积分补偿；残余相移来自量化、捕获延迟与环路残差。
 

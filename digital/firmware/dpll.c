@@ -1,373 +1,340 @@
 #include "dpll.h"
 #include "ad9910.h"
+#ifndef DPLL_HOST_TEST
 #include "stm32f1xx_hal.h"
-#include <stddef.h>
+#endif
 
-#define DPLL_KP 0.35f
-#define DPLL_DEADBAND_DEG 0.30f
-#define DPLL_LOCK_DEG 1.0f
-#define DPLL_LOCK_MS 200u
-#define DPLL_UPDATE_HZ 10000.0f
-#define REF_TICK_MIN 20u
-#define REF_TICK_MAX 60000u
-#define REF_STALE_MS 50u
-#define Y_SAME_LIMIT 8u
+#define UPDATE_HZ 4000u
+#define REF_MIN_HZ 1000u
+#define REF_MAX_HZ 100000u
+#define REF_STALE_MS 6u
+#define FEEDBACK_TIMEOUT_MS 30u
+#define RETRY_INTERVAL_MS 100u
+#define REFERENCE_RESTART_MS 5u
+#define LOCK_MS 200u
+#define LOCK_FILTERED_DEG 1.0f
+#define PHASE_DEADBAND_DEG 0.25f
 
+/* Positive if the Y comparator reports the crossing later than X.
+ * Set from the measured relative propagation delay, in nanoseconds. */
+#ifndef DPLL_Y_MINUS_X_DELAY_NS
+#define DPLL_Y_MINUS_X_DELAY_NS 0
+#endif
+
+/* Owned by the capture ISR. The main loop detaches a window under a short
+ * interrupt mask. Only bounded integer operations run at the X edge rate. */
 static volatile struct {
-    uint32_t timer_hz;
-    uint32_t sysclk_hz;
-    uint32_t last_ccr_x;
-    uint32_t last_ccr_y;
-    uint32_t last_capture_ms;
-    uint32_t period_ticks;
-    uint32_t decim;
-    uint32_t dec_cnt;
-    uint32_t ref_count;
-    uint32_t lock_start_ms;
-    uint32_t ftw;
-    uint16_t pow_word;
-    uint16_t asf;
-    uint8_t mode;
-    uint8_t amplitude_div;
-    uint8_t n;
-    uint8_t first;
-    uint8_t enabled;
-    uint8_t armed;
-    uint8_t pending_write;
-    uint8_t pending_mute;
-    uint8_t signal_ok;
-    uint8_t lock_timing;
-    uint8_t y_ok;
-    uint8_t y_same_count;
-    uint8_t outlier_count;
-    uint8_t locked;
-    float f_ref;
-    float f_ref_raw;
-    float e_filt;
-    float pow_deg;
-    float target_deg;
-} g;
+    uint32_t ticks, timestamp_ms, no_feedback_ticks;
+    uint16_t count, x, y, y_period, previous_x_period;
+    uint8_t primed, discontinuity;
+} capture;
+
+static struct {
+    uint32_t timer_hz, capture_ticks, period_min, period_max, sysclk_hz;
+    uint32_t feedback_ms, lock_start_ms, retry_at_ms;
+    uint8_t retry_pending, lock_timing, amplitude_div;
+    dpll_mode mode;
+    double ftw_per_hz;
+    float mean_period, error_filtered, pow_degrees, trim_hz;
+    dpll_sample sample;
+} loop;
+
+typedef struct {
+    uint32_t ticks, timestamp_ms, no_feedback_ticks;
+    uint16_t count, x, y, y_period;
+    uint8_t discontinuity;
+} edge_window;
 
 static uint32_t irq_lock(void) {
+#ifndef DPLL_HOST_TEST
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
     return primask;
+#else
+    return 0;
+#endif
 }
 
 static void irq_restore(uint32_t primask) {
+#ifndef DPLL_HOST_TEST
     __set_PRIMASK(primask);
+#else
+    (void)primask;
+#endif
 }
 
-static float wrap180(float e) {
-    while (e >= 180.0f) e -= 360.0f;
-    while (e < -180.0f) e += 360.0f;
-    return e;
+static float absolute(float value) { return value < 0.0f ? -value : value; }
+
+static float wrap_phase(float phase) {
+    while (phase >= 180.0f) phase -= 360.0f;
+    while (phase < -180.0f) phase += 360.0f;
+    return phase;
 }
 
-static float wrap360(float p) {
-    while (p >= 360.0f) p -= 360.0f;
-    while (p < 0.0f) p += 360.0f;
-    return p;
+static bool phase_mode(void) {
+    return loop.mode == DPLL_CIRCLE || loop.mode == DPLL_INFINITY;
 }
 
-static float absf(float value) {
-    return value < 0.0f ? -value : value;
+static uint16_t phase_word(void) {
+    float degrees = loop.pow_degrees;
+    if (degrees < 0.0f) degrees += 360.0f;
+    return (uint16_t)(uint32_t)(degrees * (65536.0f / 360.0f) + 0.5f);
 }
 
-static uint16_t asf_for_div(uint8_t div) {
-    if (div < 2u) div = 2u;
-    if (div > 8u) div = 8u;
-    return (uint16_t)(((uint32_t)AD9910_FULL_SCALE_ASF * div + 4u) / 8u);
+static void invalidate_lock(void) {
+    loop.sample.locked = 0;
+    loop.lock_timing = 0;
 }
 
-static uint32_t target_ftw(void) {
-    double value;
-    if (g.f_ref < 1.0f || g.sysclk_hz == 0u) return g.ftw;
-    value = (double)g.f_ref * (double)g.n * 4294967296.0 / (double)g.sysclk_hz;
-    if (value <= 0.0) return 0u;
-    if (value >= 4294967040.0) return 4294967040u;
-    return (uint32_t)(value + 0.5);
+static void stop_drive(void) {
+    if (loop.sample.driving) {
+        loop.sample.drive_ok = ad9910_write_profile_fast(0, loop.sample.pow_word, loop.sample.ftw);
+        loop.sample.asf = 0;
+        loop.sample.driving = 0;
+    }
+    loop.sample.feedback_ok = 0;
+    invalidate_lock();
 }
 
-static void set_decim(void) {
-    float ratio = g.f_ref / DPLL_UPDATE_HZ;
-    uint32_t value = (uint32_t)(ratio + 0.999f);
-    if (value < 1u) value = 1u;
-    if (value > 10u) value = 10u;
-    g.decim = value;
+static void reset_phase(void) {
+    loop.error_filtered = 0.0f;
+    loop.sample.phase_error_mdeg = 0;
+    loop.trim_hz = 0.0f;
+    /* For a 90-degree lag, seed the DDS phase register to -90 degrees. */
+    loop.pow_degrees = loop.mode == DPLL_CIRCLE ? -90.0f : 0.0f;
+}
+
+static void wait_to_retry(uint32_t now_ms, uint32_t delay_ms) {
+    stop_drive();
+    reset_phase();
+    loop.retry_pending = 1u;
+    loop.retry_at_ms = now_ms + delay_ms;
 }
 
 void dpll_init(uint32_t timer_hz, uint32_t sysclk_hz) {
-    g.timer_hz = timer_hz;
-    g.sysclk_hz = sysclk_hz;
-    g.last_ccr_x = 0u;
-    g.last_ccr_y = 0u;
-    g.last_capture_ms = 0u;
-    g.period_ticks = 0u;
-    g.decim = 1u;
-    g.dec_cnt = 0u;
-    g.ref_count = 0u;
-    g.lock_start_ms = 0u;
-    g.ftw = 0u;
-    g.pow_word = 0u;
-    g.asf = asf_for_div(8u);
-    g.mode = DPLL_OFF;
-    g.amplitude_div = 8u;
-    g.n = 1u;
-    g.first = 1u;
-    g.enabled = 0u;
-    g.armed = 0u;
-    g.pending_write = 0u;
-    g.pending_mute = 0u;
-    g.signal_ok = 0u;
-    g.lock_timing = 0u;
-    g.y_ok = 0u;
-    g.y_same_count = Y_SAME_LIMIT;
-    g.locked = 0u;
-    g.outlier_count = 0u;
-    g.f_ref = 0.0f;
-    g.f_ref_raw = 0.0f;
-    g.e_filt = 0.0f;
-    g.pow_deg = 0.0f;
-    g.target_deg = 0.0f;
+    loop.timer_hz = timer_hz;
+    loop.sysclk_hz = sysclk_hz;
+    loop.ftw_per_hz = sysclk_hz ? 4294967296.0 / (double)sysclk_hz : 0.0;
+    loop.capture_ticks = timer_hz / UPDATE_HZ;
+    /* Capture rounding and relative board-clock error at the rated endpoints. */
+    loop.period_min = timer_hz / REF_MAX_HZ;
+    if (loop.period_min > 1u) loop.period_min -= 1u;
+    loop.period_max = timer_hz / REF_MIN_HZ + timer_hz / (REF_MIN_HZ * 200u) + 1u;
+    loop.mode = DPLL_OFF;
+    loop.amplitude_div = 8u;
+    loop.mean_period = 0.0f;
+    loop.retry_pending = 0u;
+    loop.sample = (dpll_sample){.n = 1u, .drive_ok = 1u};
+    reset_phase();
+    dpll_reset_capture();
+    capture.discontinuity = 0;
 }
 
 void dpll_set_mode(dpll_mode mode) {
-    uint32_t primask = irq_lock();
-    if ((uint8_t)mode == g.mode) {
-        irq_restore(primask);
-        return;
-    }
-    g.mode = (uint8_t)mode;
-    g.enabled = mode == DPLL_CIRCLE || mode == DPLL_INFINITY;
-    g.n = mode == DPLL_INFINITY ? 2u : 1u;
-    g.target_deg = mode == DPLL_CIRCLE ? 90.0f : 0.0f;
-    g.e_filt = 0.0f;
-    g.locked = 0u;
-    g.lock_timing = 0u;
-    g.armed = 0u;
-    g.pending_write = 0u;
-    g.pending_mute = 0u;
-    if (g.enabled) {
-        g.pow_deg = wrap360(360.0f - g.target_deg);
-        if (g.f_ref >= 1.0f && g.sysclk_hz != 0u) {
-            g.ftw = target_ftw();
-            g.armed = 1u;
-            g.pending_write = 1u;
-        }
-    }
-    irq_restore(primask);
+    if (mode == loop.mode) return;
+    /* Synchronous handover. Once OFF, later task calls leave DDS to its owner. */
+    stop_drive();
+    loop.mode = mode;
+    loop.sample.n = mode == DPLL_INFINITY ? 2u : 1u;
+    loop.sample.drive_ok = !phase_mode() || loop.sysclk_hz != 0u;
+    loop.retry_pending = 0u;
+    reset_phase();
 }
 
 void dpll_set_amplitude(uint8_t amplitude_div) {
-    uint32_t primask;
-    if (amplitude_div != 2u && amplitude_div != 4u &&
-        amplitude_div != 6u && amplitude_div != 8u) return;
-    primask = irq_lock();
-    g.amplitude_div = amplitude_div;
-    g.asf = asf_for_div(amplitude_div);
-    if (g.enabled) g.pending_write = 1u;
-    irq_restore(primask);
-}
-
-void dpll_on_capture(uint32_t ccr_x, uint32_t ccr_y) {
-    uint32_t period;
-    uint32_t t_dds_ticks;
-    int32_t delay_ticks;
-    uint16_t age_ticks;
-    uint16_t forward_ticks;
-    uint8_t signal_was_low;
-    float f_raw;
-    float delay;
-    float error;
-    uint32_t now = HAL_GetTick();
-
-    if (g.first) {
-        g.last_ccr_x = ccr_x;
-        g.last_capture_ms = now;
-        g.first = 0u;
-        return;
-    }
-
-    period = (uint16_t)(ccr_x - g.last_ccr_x);
-    g.last_ccr_x = ccr_x;
-    g.ref_count++;
-
-    if (period < REF_TICK_MIN || period > REF_TICK_MAX) {
-        g.signal_ok = 0u;
-        g.locked = 0u;
-        g.armed = 0u;
-        g.first = 1u;
-        return;
-    }
-    if (g.f_ref >= 1.0f) {
-        float expected = (float)g.timer_hz / g.f_ref;
-        float ratio = (float)period / expected;
-        if (ratio < 0.8f || ratio > 1.2f) {
-            g.signal_ok = 0u;
-            g.locked = 0u;
-            g.armed = 0u;
-            if (++g.outlier_count >= 3u) {
-                g.f_ref = 0.0f;
-                g.e_filt = 0.0f;
-                g.first = 1u;
-                g.outlier_count = 0u;
-            }
-            return;
-        }
-    }
-    g.outlier_count = 0u;
-    g.last_capture_ms = now;
-
-    if (ccr_y == g.last_ccr_y) {
-        if (g.y_same_count < 255u) g.y_same_count++;
-    } else {
-        g.last_ccr_y = ccr_y;
-        g.y_same_count = 0u;
-    }
-    g.y_ok = g.y_same_count < Y_SAME_LIMIT;
-
-    g.period_ticks = period;
-    signal_was_low = !g.signal_ok;
-    g.signal_ok = 1u;
-    if (signal_was_low && g.enabled && g.sysclk_hz != 0u) {
-        g.ftw = target_ftw();
-        g.armed = 1u;
-        g.pending_write = 1u;
-    }
-
-    g.dec_cnt++;
-    if (g.dec_cnt < g.decim) return;
-    g.dec_cnt = 0u;
-
-    f_raw = (float)g.timer_hz / (float)period;
-    g.f_ref_raw = f_raw;
-
-    if (g.f_ref < 1.0f) {
-        g.f_ref = f_raw;
-        g.e_filt = 0.0f;
-        set_decim();
-    } else {
-        g.f_ref += 0.20f * (f_raw - g.f_ref);
-        if ((g.ref_count & 0x3Fu) == 0u) set_decim();
-    }
-
-    if (!g.enabled) return;
-
-    if (g.sysclk_hz != 0u) {
-        uint32_t next_ftw = target_ftw();
-        int32_t delta = (int32_t)(next_ftw - g.ftw);
-        if (signal_was_low || delta > 8 || delta < -8) {
-            g.ftw = next_ftw;
-            g.pending_write = 1u;
-        }
-    }
-    g.armed = 1u;
-
-    if (!g.y_ok) {
-        g.locked = 0u;
-        g.lock_timing = 0u;
-        return;
-    }
-
-    t_dds_ticks = period / (uint32_t)g.n;
-    if (t_dds_ticks < 1u || t_dds_ticks > 0xFFFFu) return;
-    age_ticks = (uint16_t)(ccr_x - ccr_y);
-    forward_ticks = (uint16_t)(ccr_y - ccr_x);
-    if (age_ticks <= t_dds_ticks) {
-        delay_ticks = (int32_t)(t_dds_ticks - age_ticks);
-        if ((uint32_t)delay_ticks == t_dds_ticks) delay_ticks = 0;
-    } else if (forward_ticks < t_dds_ticks) {
-        delay_ticks = (int32_t)forward_ticks;
-    } else {
-        g.y_ok = 0u;
-        g.locked = 0u;
-        g.lock_timing = 0u;
-        return;
-    }
-    delay = (float)delay_ticks;
-    error = wrap180((delay * 360.0f) / (float)t_dds_ticks - g.target_deg);
-    g.e_filt += 0.5f * (error - g.e_filt);
-
-    if (absf(g.e_filt) > DPLL_DEADBAND_DEG) {
-        g.pow_deg = wrap360(g.pow_deg + DPLL_KP * g.e_filt);
-        g.pow_word = (uint16_t)((g.pow_deg * 65536.0f / 360.0f) + 0.5f);
-        g.pending_write = 1u;
-    }
+    if (amplitude_div >= 2u && amplitude_div <= 8u && (amplitude_div % 2u) == 0u)
+        loop.amplitude_div = amplitude_div;
 }
 
 void dpll_reset_capture(void) {
-    g.signal_ok = 0u;
-    g.locked = 0u;
-    g.armed = 0u;
-    g.first = 1u;
-    g.e_filt = 0.0f;
-    g.lock_timing = 0u;
-    g.outlier_count = 0u;
-    g.y_ok = 0u;
-    g.y_same_count = Y_SAME_LIMIT;
+    capture.primed = 0u;
+    capture.discontinuity = 1u;
+    capture.ticks = 0u;
+    capture.count = 0u;
+    capture.previous_x_period = 0u;
+    capture.y_period = 0u;
+    capture.no_feedback_ticks = 0u;
 }
 
-void dpll_task(uint32_t now_ms) {
-    if ((uint32_t)(now_ms - g.last_capture_ms) > REF_STALE_MS) {
-        if (g.enabled && g.signal_ok) g.pending_mute = 1u;
-        g.signal_ok = 0u;
-        g.locked = 0u;
-        g.armed = 0u;
-        g.y_ok = 0u;
-        g.first = 1u;
-        g.e_filt = 0.0f;
-    }
+void dpll_on_capture(uint16_t ccr_x, uint16_t ccr_y, uint16_t y_period_ticks,
+                     uint8_t feedback_edges, uint32_t now_ms) {
+    uint16_t period = (uint16_t)(ccr_x - capture.x);
+    uint32_t gap_ms = now_ms - capture.timestamp_ms;
+    uint32_t previous = capture.previous_x_period;
+    int32_t delta = (int32_t)period - (int32_t)previous;
+    int32_t step_limit = (int32_t)(previous / 32u + 2u);
+    if (capture.primed && (gap_ms > 2u || period < loop.period_min ||
+        period > loop.period_max || (previous && (delta > step_limit || delta < -step_limit))))
+        dpll_reset_capture();
 
-    if (g.pending_mute) {
-        g.pending_mute = 0u;
-        if (g.enabled) {
-            g.pow_word = (uint16_t)((g.pow_deg * 65536.0f / 360.0f) + 0.5f);
-            (void)ad9910_write_profile_fast(0u, g.pow_word, g.ftw);
-        }
-    }
-
-    if (!g.enabled || !g.signal_ok || !g.armed) {
-        g.locked = 0u;
-        g.lock_timing = 0u;
+    capture.x = ccr_x;
+    capture.timestamp_ms = now_ms;
+    if (!capture.primed) {
+        capture.primed = 1u;
         return;
     }
 
-    if (g.y_ok && absf(g.e_filt) < DPLL_LOCK_DEG) {
-        if (!g.lock_timing) {
-            g.lock_timing = 1u;
-            g.lock_start_ms = now_ms;
-        } else if ((uint32_t)(now_ms - g.lock_start_ms) >= DPLL_LOCK_MS) {
-            g.locked = 1u;
-        }
-    } else {
-        g.locked = 0u;
-        g.lock_timing = 0u;
+    capture.previous_x_period = period;
+    if (capture.count < UINT16_MAX) {
+        capture.ticks += period;
+        capture.count++;
     }
-
-    if (g.pending_write) {
-        g.pending_write = 0u;
-        g.pow_word = (uint16_t)((g.pow_deg * 65536.0f / 360.0f) + 0.5f);
-        if (!ad9910_write_profile_fast(g.asf, g.pow_word, g.ftw)) {
-            g.locked = 0u;
-            g.lock_timing = 0u;
+    if (feedback_edges && y_period_ticks) {
+        capture.y = ccr_y;
+        capture.y_period = y_period_ticks;
+        capture.no_feedback_ticks = 0;
+    } else {
+        capture.no_feedback_ticks += period;
+        if (capture.no_feedback_ticks > UINT16_MAX) {
+            capture.no_feedback_ticks = UINT16_MAX;
+            capture.y_period = 0;
         }
     }
 }
 
-void dpll_get_sample(dpll_sample *out) {
-    uint32_t primask;
-    if (out == NULL) return;
-    primask = irq_lock();
-    out->reference_millihz = g.f_ref >= 1.0f ?
-        (uint32_t)(g.f_ref * 1000.0f + 0.5f) : 0u;
-    out->timestamp_ms = g.last_capture_ms;
-    out->phase_error_mdeg = (int32_t)(g.e_filt * 1000.0f);
-    out->ftw = g.ftw;
-    out->pow_word = g.pow_word;
-    out->asf = g.asf;
-    out->n = g.n;
-    out->signal_ok = g.signal_ok;
-    out->locked = g.locked && g.y_ok;
+static bool take_window(edge_window *window) {
+    if (!capture.discontinuity && capture.ticks < loop.capture_ticks) return false;
+    uint32_t primask = irq_lock();
+    *window = (edge_window){
+        capture.ticks, capture.timestamp_ms, capture.no_feedback_ticks,
+        capture.count, capture.x, capture.y, capture.y_period, capture.discontinuity
+    };
+    capture.ticks = 0u;
+    capture.count = 0u;
+    capture.discontinuity = 0u;
     irq_restore(primask);
+    return true;
+}
+
+static bool write_profile(float output_hz) {
+    uint32_t ftw = (uint32_t)(output_hz * loop.ftw_per_hz + 0.5);
+    uint16_t pow = phase_word();
+    uint16_t asf = ad9910_asf_for_div((uint32_t)(output_hz * 1000.0f + 0.5f),
+                                    loop.amplitude_div);
+    if (loop.sample.driving && ftw == loop.sample.ftw &&
+        pow == loop.sample.pow_word && asf == loop.sample.asf) return true;
+    if (!ad9910_write_profile_fast(asf, pow, ftw)) {
+        stop_drive();
+        loop.sample.drive_ok = 0u;
+        return false;
+    }
+    loop.sample.ftw = ftw;
+    loop.sample.pow_word = pow;
+    loop.sample.asf = asf;
+    loop.sample.driving = 1u;
+    return true;
+}
+
+static bool phase_error(const edge_window *window, float expected_period, float *error) {
+    if (window->y_period == 0u) return false;
+    if (absolute((float)window->y_period - expected_period) > 2.0f + 0.025f * expected_period)
+        return false;
+    /* An interrupt can see a Y edge a few ticks after X. Signed modular
+     * subtraction handles that case and the 16-bit counter wrap. */
+    uint16_t delta = (uint16_t)(window->x - window->y);
+    int32_t age = delta < 0x8000u ? delta : (int32_t)delta - 65536;
+    if ((float)window->no_feedback_ticks > 2.0f * expected_period ||
+        (float)age > 1.1f * expected_period || (float)age < -0.45f * expected_period)
+        return false;
+    const float target = loop.mode == DPLL_CIRCLE ? 90.0f : 0.0f;
+    const float calibrated_delay = (float)DPLL_Y_MINUS_X_DELAY_NS * 1e-9f * loop.timer_hz;
+    *error = wrap_phase(-360.0f * ((float)age + calibrated_delay) / expected_period - target);
+    return true;
+}
+
+static void update_loop(const edge_window *window, float ref_hz, float elapsed_s,
+                        uint32_t now_ms) {
+    float output_hz = loop.sample.n * ref_hz;
+    if (!loop.sample.drive_ok) return;
+    if (loop.retry_pending) {
+        if ((int32_t)(now_ms - loop.retry_at_ms) < 0) return;
+        loop.retry_pending = 0u;
+    }
+    if (!loop.sample.driving) {
+        /* Y feedback sits after the output stage and needs a short excitation
+         * interval before the PLL can measure an edge. */
+        loop.feedback_ms = now_ms;
+        (void)write_profile(output_hz);
+        return;
+    }
+
+    float error;
+    float expected_period = loop.mean_period / loop.sample.n;
+    loop.sample.feedback_ok = phase_error(window, expected_period, &error);
+    if (!loop.sample.feedback_ok) {
+        invalidate_lock();
+        if ((uint32_t)(now_ms - loop.feedback_ms) >= FEEDBACK_TIMEOUT_MS)
+            wait_to_retry(now_ms, RETRY_INTERVAL_MS);
+        return;
+    }
+    loop.feedback_ms = now_ms;
+
+    /* Compare wrapped phase before smoothing. An unwrapped moving average
+     * would cancel samples either side of a half-period and could false-lock. */
+    loop.error_filtered = wrap_phase(loop.error_filtered
+        + 0.5f * wrap_phase(error - loop.error_filtered));
+    float error_abs = absolute(loop.error_filtered);
+    loop.sample.phase_error_mdeg = (int32_t)(loop.error_filtered * 1000.0f);
+
+    if (error_abs > PHASE_DEADBAND_DEG) {
+        /* The phase command damps the loop. Frequency trim removes residual
+         * phase drift due to independent STM32 and DDS clocks. */
+        loop.pow_degrees = wrap_phase(loop.pow_degrees + 200.0f * elapsed_s * loop.error_filtered);
+        loop.trim_hz += 18000.0f * elapsed_s * loop.error_filtered / 360.0f;
+        float limit = 0.005f * output_hz;
+        if (loop.trim_hz > limit) loop.trim_hz = limit;
+        if (loop.trim_hz < -limit) loop.trim_hz = -limit;
+    }
+
+    if (!write_profile(output_hz + loop.trim_hz)) return;
+    float resolution_deg = 360.0f / expected_period;
+    float lock_threshold = LOCK_FILTERED_DEG + 0.5f * resolution_deg;
+    if (error_abs < lock_threshold && absolute(error) <= LOCK_FILTERED_DEG + resolution_deg) {
+        if (!loop.lock_timing) {
+            loop.lock_timing = 1u;
+            loop.lock_start_ms = now_ms;
+        } else if ((uint32_t)(now_ms - loop.lock_start_ms) >= LOCK_MS) {
+            loop.sample.locked = 1u;
+        }
+    } else {
+        invalidate_lock();
+    }
+}
+
+void dpll_task(uint32_t now_ms) {
+    edge_window window;
+    bool received = take_window(&window);
+    /* TIM2 may publish an edge after the caller sampled SysTick. */
+    if (received && window.count && (int32_t)(now_ms - window.timestamp_ms) < 0)
+        now_ms = window.timestamp_ms;
+    bool fresh = received && window.count &&
+        (uint32_t)(now_ms - window.timestamp_ms) < REF_STALE_MS;
+    if ((received && window.discontinuity) || (!fresh && loop.sample.signal_ok &&
+        (uint32_t)(now_ms - loop.sample.timestamp_ms) >= REF_STALE_MS)) {
+        loop.mean_period = 0.0f;
+        loop.sample.signal_ok = 0u;
+        loop.sample.reference_millihz = 0u;
+        if (phase_mode()) wait_to_retry(now_ms, REFERENCE_RESTART_MS);
+    }
+    if (!fresh || !window.ticks || !loop.timer_hz) return;
+
+    float period = (float)window.ticks / window.count;
+    float elapsed_s = (float)window.ticks / (float)loop.timer_hz;
+    if (elapsed_s > 0.005f) elapsed_s = 0.005f;
+    if (loop.mean_period == 0.0f) loop.mean_period = period;
+    else loop.mean_period += 35.0f * elapsed_s * (period - loop.mean_period);
+    float ref_hz = (float)loop.timer_hz / loop.mean_period;
+    uint32_t millihz = (uint32_t)(ref_hz * 1000.0f + 0.5f);
+    /* Report nominal endpoint values in range within the input capture guard.
+     * The loop continues to use the unclamped measured period. */
+    if (millihz < REF_MIN_HZ * 1000u) millihz = REF_MIN_HZ * 1000u;
+    if (millihz > REF_MAX_HZ * 1000u) millihz = REF_MAX_HZ * 1000u;
+    loop.sample.reference_millihz = millihz;
+    loop.sample.timestamp_ms = window.timestamp_ms;
+    loop.sample.signal_ok = 1u;
+    if (phase_mode()) update_loop(&window, ref_hz, elapsed_s, now_ms);
+}
+
+void dpll_get_sample(dpll_sample *out) {
+    if (out) *out = loop.sample;
 }

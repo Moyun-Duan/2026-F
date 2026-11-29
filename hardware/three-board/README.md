@@ -1,6 +1,6 @@
 # 2026F three-board LTspice project
 
-Boards: POWER (12 V in -> +12 V / +5 V 2 A / -12 V), X (input buffer + zero-cross -> A2), Y (AD9910 module + x4 + ADG409 + buffer + zero-cross -> A3). The STM32 Guide board and the AD9910 normal-version module are off-board.
+POWER supplies +12 V, +5 V and −12 V. The X board buffers the input and sends an X zero crossing to PA2. The Y board selects the direct signal or amplified DDS signal and sends a Y zero crossing to PA3. The simulation uses a P2 2×13 module symbol. The delivered NWDZ module uses a J2 2×8 header at the bottom of the board. Use the [current wiring table](../../digital/接口映射.md) for physical wiring.
 
 ## Run
 
@@ -18,7 +18,7 @@ cd hardware/three-board
 "$LTSPICE" -b -ascii system_direct.asc
 ```
 
-Metrics: `python ad9910-dpll/sim/python/plot_three_board_results.py`.
+From the repository root, run `python ad9910-dpll/sim/python/plot_three_board_results.py` to regenerate plots and metrics under `hardware/three-board/results/`.
 
 ## Results (system, 0.5 V/div)
 
@@ -30,11 +30,12 @@ Metrics: `python ad9910-dpll/sim/python/plot_three_board_results.py`.
 | A1 direct | amplitude error 0.02084 div |
 | POWER | +12 V 11.9950, +5 V 4.9446 (2 A), -12 V -11.9201 (0.1 A) |
 
-Limit: 0.2 div. Details: [设计与仿真.md](设计与仿真.md).
+The 0.2 div limit applies to real amplitude measurements. See the [simulation and wiring details](设计与仿真.md).
 
 ## Model boundaries
 
 - AD9910 module: behavioural NCO with the real P2 2x13/J1 package.
-- Firmware DPLL: analytical phase + PHI_CHAIN + PHI_TRIM; A2/A3 comparator outputs are drawn and wired, but the actual capture loop is a hardware check.
+- The firmware block in this snapshot generates an analytical phase using PHI_CHAIN and PHI_TRIM. The current [STM32 DPLL](../../digital/DPLL接入.md) uses a common 24 MHz TIM2 timebase and a DMA ring for actual Y captures. Measure phase, Vpp and loss recovery on the wired boards.
+- The schematic shows J4 manual mode positions. For MCU control, remove the jumper and connect PA4/JP4-1 to J4-2 MODE and a shared ground. J4-1 remains +5 V.
 - POWER: U1 average-switch model, U2 functional -12 V model; external L/C/D, feedback and loads are the real circuit. System sim uses ideal rails; power board is simulated separately.
 - OPA192 is an applied part, not in the stock sheet. OPA2131/OPA4228 are stock alternatives but require retrimming PHI_TRIM.

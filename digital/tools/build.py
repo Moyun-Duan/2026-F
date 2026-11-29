@@ -40,6 +40,14 @@ def main():
     run([gcc,"-std=c99","-Wall","-Wextra","-Werror","-pedantic","-O2","-Icore",
          "core/ec_control.c","core/lcd_dashboard.c","tests/test_lcd_dashboard.c","-o",lcd_exe])
     output += run([lcd_exe])
+    vision_exe=out/("test_vision_input.exe" if os.name=='nt' else "test_vision_input")
+    run([gcc,"-std=c99","-Wall","-Wextra","-Werror","-pedantic","-O2","-Icore",
+         "core/ec_vision_input.c","tests/test_vision_input.c","-o",vision_exe])
+    output += run([vision_exe])
+    dpll_exe=out/("test_dpll.exe" if os.name=='nt' else "test_dpll")
+    run([gcc,"-std=c99","-Wall","-Wextra","-Werror","-pedantic","-O2",
+         "-DDPLL_HOST_TEST","-Ifirmware","firmware/dpll.c","tests/test_dpll.c","-lm","-o",dpll_exe])
+    output += run([dpll_exe])
     (out/"host_test_results.txt").write_text(output,encoding='utf-8')
     if args.firmware:
         if not (ROOT/"vendor/manifest.json").exists():

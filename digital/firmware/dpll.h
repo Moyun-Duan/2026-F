@@ -19,13 +19,20 @@ typedef struct {
     uint16_t asf;
     uint8_t n;
     uint8_t signal_ok;
+    uint8_t feedback_ok;
     uint8_t locked;
+    uint8_t drive_ok;
+    uint8_t driving;
 } dpll_sample;
 
 void dpll_init(uint32_t timer_hz, uint32_t sysclk_hz);
 void dpll_set_mode(dpll_mode mode);
 void dpll_set_amplitude(uint8_t amplitude_div);
-void dpll_on_capture(uint32_t ccr_x, uint32_t ccr_y);
+/* TIM2 CH3 ISR. Feedback period comes from two consecutive CH4 DMA entries.
+ * Pass zero for a missing/unstable snapshot. The newest Y edge can follow X. */
+void dpll_on_capture(uint16_t ccr_x, uint16_t ccr_y, uint16_t y_period_ticks,
+                     uint8_t feedback_edges, uint32_t now_ms);
+/* TIM2 CH3 overcapture ISR. A lost edge invalidates the current window. */
 void dpll_reset_capture(void);
 void dpll_task(uint32_t now_ms);
 void dpll_get_sample(dpll_sample *out);

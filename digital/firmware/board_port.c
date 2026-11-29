@@ -2,6 +2,7 @@
 #include "ad9910.h"
 #include "board_config.h"
 #include "dpll.h"
+#include "ec_vision_input.h"
 #include "lcd_view.h"
 #include "touch.h"
 #include <stdio.h>
@@ -10,6 +11,12 @@
 static TIM_HandleTypeDef timer;
 static TIM_HandleTypeDef dpll_timer;
 static DMA_HandleTypeDef capture_dma;
+static DMA_HandleTypeDef feedback_dma;
+enum { FEEDBACK_SIZE = 16, UART_RX_SIZE = 128 };
+static volatile uint16_t feedback_captures[FEEDBACK_SIZE];
+static uint16_t feedback_cursor, feedback_history;
+static volatile uint32_t last_x_edge_ms, dpll_overcaptures;
+static volatile bool x_edge_seen;
 static UART_HandleTypeDef uart;
 static uint16_t captures[128];
 static volatile uint32_t capture_sequence;
@@ -18,42 +25,18 @@ static volatile bool capture_error;
 static uint32_t processed_sequence, dropped_blocks;
 static uint8_t rx_byte;
 static volatile uint8_t rx_head, rx_tail;
-static uint8_t rx_ring[64];
+static uint8_t rx_ring[UART_RX_SIZE];
 static volatile bool tx_busy;
-static char tx_buffer[224];
+static char tx_buffer[320];
 static ec_frequency meter;
 static ec_button buttons[3];
-static ec_visual_sample latest_visual;
+static ec_vision_input vision;
+static ec_button open_contact;
 static uint32_t last_report_ms, last_buttons_ms, beep_end_ms;
 static bool beep_on;
 static lcd_controls controls;
 static touch_point calibration_points[TOUCH_CAL_POINTS];
 static bool actuator_ok = true;
-
-#if EC_ANALOG_CONTROL_AVAILABLE
-/* JP2 control interface. Use the external board's pull-up on active-low Y_EN_N. */
-#define Y_ENABLE_PIN GPIO_PIN_2                        /* PD2 */
-#define Y_BUS_MASK (GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10 | GPIO_PIN_11 | GPIO_PIN_12)
-#define PLL_LOCK_PIN GPIO_PIN_6                        /* PC6 */
-#define INPUT_DISCONNECTED_PIN GPIO_PIN_7              /* PC7 */
-
-static void analog_gpio_init(void) {
-    GPIO_InitTypeDef pins = {0};
-    __HAL_RCC_GPIOD_CLK_ENABLE();
-    GPIOD->BSRR = Y_ENABLE_PIN;
-    GPIOC->BRR = Y_BUS_MASK;
-    pins.Pin = Y_ENABLE_PIN;
-    pins.Mode = GPIO_MODE_OUTPUT_PP;
-    pins.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOD, &pins);
-    pins.Pin = Y_BUS_MASK;
-    HAL_GPIO_Init(GPIOC, &pins);
-    pins.Pin = PLL_LOCK_PIN | INPUT_DISCONNECTED_PIN;
-    pins.Mode = GPIO_MODE_INPUT;
-    pins.Pull = GPIO_PULLDOWN;
-    HAL_GPIO_Init(GPIOC, &pins);
-}
-#endif
 
 static void require(HAL_StatusTypeDef status) {
     if (status != HAL_OK) board_error();
@@ -88,12 +71,15 @@ static void gpio_init(void) {
     __HAL_RCC_GPIOE_CLK_ENABLE();
     /* Preserve SWD; release JTAG only. */
     __HAL_AFIO_REMAP_SWJ_NOJTAG();
-    /* The board's W25Q shares PA5/PA6/PA7 with DDS and input capture. */
+    /* Isolate the board W25Q MISO from optional PA6 bench capture. */
     HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_SET);
     gpio.Pin = GPIO_PIN_0;
     gpio.Mode = GPIO_MODE_OUTPUT_PP;
     gpio.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOC, &gpio);
+    HAL_GPIO_WritePin(EC_Y_MODE_PORT, EC_Y_MODE_PIN, GPIO_PIN_SET);
+    gpio.Pin = EC_Y_MODE_PIN;
+    HAL_GPIO_Init(EC_Y_MODE_PORT, &gpio);
     HAL_GPIO_WritePin(GPIOB, EC_LED_RED_PIN | EC_LED_GREEN_PIN | EC_LED_BLUE_PIN, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOA, EC_BUZZER_PIN, GPIO_PIN_RESET);
     gpio.Pin = EC_LED_RED_PIN | EC_LED_GREEN_PIN | EC_LED_BLUE_PIN;
@@ -103,6 +89,7 @@ static void gpio_init(void) {
     gpio.Mode = GPIO_MODE_INPUT; gpio.Pull = GPIO_PULLDOWN;
     gpio.Pin = EC_KEY_LINE_PIN; HAL_GPIO_Init(EC_KEY_LINE_PORT, &gpio);
     gpio.Pin = EC_KEY_CIRCLE_PIN; HAL_GPIO_Init(EC_KEY_CIRCLE_PORT, &gpio);
+    gpio.Pin = EC_X_OPEN_PIN; HAL_GPIO_Init(EC_X_OPEN_PORT, &gpio);
     gpio.Pin = EC_KEY_INFINITY_PIN; gpio.Pull = GPIO_PULLUP;
     HAL_GPIO_Init(EC_KEY_INFINITY_PORT, &gpio);
 }
@@ -132,10 +119,10 @@ static void dpll_capture_init(void) {
     TIM_IC_InitTypeDef ic = {0};
     GPIO_InitTypeDef gpio = {0};
 
-    __HAL_RCC_TIM2_CLK_ENABLE();
+    __HAL_RCC_TIM2_CLK_ENABLE(); __HAL_RCC_DMA1_CLK_ENABLE();
     gpio.Pin = EC_DPLL_X_PIN | EC_DPLL_Y_PIN;
     gpio.Mode = GPIO_MODE_INPUT;
-    gpio.Pull = GPIO_NOPULL;
+    gpio.Pull = GPIO_PULLDOWN;
     HAL_GPIO_Init(GPIOA, &gpio);
 
     dpll_timer.Instance = TIM2;
@@ -152,6 +139,21 @@ static void dpll_capture_init(void) {
     ic.ICFilter = 0;
     require(HAL_TIM_IC_ConfigChannel(&dpll_timer, &ic, TIM_CHANNEL_3));
     require(HAL_TIM_IC_ConfigChannel(&dpll_timer, &ic, TIM_CHANNEL_4));
+
+    feedback_dma.Instance = DMA1_Channel7;
+    feedback_dma.Init.Direction = DMA_PERIPH_TO_MEMORY;
+    feedback_dma.Init.PeriphInc = DMA_PINC_DISABLE;
+    feedback_dma.Init.MemInc = DMA_MINC_ENABLE;
+    feedback_dma.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
+    feedback_dma.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    feedback_dma.Init.Mode = DMA_CIRCULAR;
+    feedback_dma.Init.Priority = DMA_PRIORITY_VERY_HIGH;
+    require(HAL_DMA_Init(&feedback_dma));
+    __HAL_LINKDMA(&dpll_timer, hdma[TIM_DMA_ID_CC4], feedback_dma);
+    require(HAL_TIM_IC_Start_DMA(&dpll_timer, TIM_CHANNEL_4,
+                                 (uint32_t *)(uintptr_t)feedback_captures, FEEDBACK_SIZE));
+    /* X samples the ring directly. Y never needs an edge or block interrupt. */
+    __HAL_DMA_DISABLE_IT(&feedback_dma, DMA_IT_TC | DMA_IT_HT | DMA_IT_TE);
 
     HAL_NVIC_SetPriority(TIM2_IRQn, 0, 0);
     HAL_NVIC_EnableIRQ(TIM2_IRQn);
@@ -195,9 +197,6 @@ static void capture_init(void) {
 
 void board_init(void) {
     HAL_Init(); clock_init(); gpio_init();
-#if EC_ANALOG_CONTROL_AVAILABLE
-    analog_gpio_init();
-#endif
     uart_init(); lcd_view_init(); touch_init();
     (void)ad9910_init(AD9910_DEFAULT_REFCLK_HZ, AD9910_DEFAULT_MULTIPLIER);
     dpll_init(EC_DPLL_TIMER_HZ, ad9910_sysclk_hz());
@@ -206,8 +205,7 @@ void board_init(void) {
 }
 
 ec_capabilities board_capabilities(void) {
-    return (ec_capabilities){true, ad9910_ready(),
-                             EC_CALIBRATED_VISION_AVAILABLE};
+    return (ec_capabilities){true, ad9910_ready(), false};
 }
 
 static void capture_poll(uint32_t now_ms) {
@@ -248,17 +246,27 @@ static void stop_output(ec_app *app) {
     ec_app_stop(app);
     actuator_ok = true;
     controls.dds_frequency_millihz = 0;
+    dpll_set_mode(DPLL_OFF);
+    HAL_GPIO_WritePin(EC_Y_MODE_PORT, EC_Y_MODE_PIN, GPIO_PIN_SET);
     if (ad9910_ready()) (void)ad9910_mute();
 }
 
+static bool auto_running(const ec_app *app) {
+    return app->automatic && app->state != EC_OFF && app->state != EC_FAULT;
+}
+
 static void start_shape(ec_app *app, ec_shape shape, bool automatic, uint32_t now_ms) {
+    if (auto_running(app)) return;
     if (controls.page == LCD_DDS) stop_output(app);
+    dpll_set_mode(DPLL_OFF);
+    HAL_GPIO_WritePin(EC_Y_MODE_PORT, EC_Y_MODE_PIN, GPIO_PIN_SET);
     controls.page = automatic ? LCD_AUTO : LCD_WIRED;
     actuator_ok = true;
     (void)ec_app_start(app, shape, automatic, now_ms);
 }
 
 static void bench_output(ec_app *app, uint32_t frequency) {
+    if (auto_running(app)) return;
     if (controls.page != LCD_DDS) stop_output(app);
     controls.page = LCD_DDS;
     controls.dds_frequency_millihz =
@@ -266,6 +274,7 @@ static void bench_output(ec_app *app, uint32_t frequency) {
 }
 
 static void control_action(ec_app *app, lcd_action action, uint32_t now_ms) {
+    if (auto_running(app) && action != LCD_ACTION_STOP) return;
     switch (action) {
     case LCD_ACTION_WIRED:
     case LCD_ACTION_AUTO:
@@ -319,6 +328,10 @@ static void command(ec_app *app, uint8_t c, uint32_t now_ms) {
     case 's': control_action(app, LCD_ACTION_STOP, now_ms); break;
     case 'u': control_action(app, LCD_ACTION_DDS_10, now_ms); break;
     case 'v': control_action(app, LCD_ACTION_DDS_20, now_ms); break;
+    case 'b': bench_output(app, 1000000u); break;
+    case 'n': bench_output(app, 50000000u); break;
+    case 'h': bench_output(app, 100000000u); break;
+    case 'j': bench_output(app, 200000000u); break;
     case 't': case 'T': control_action(app, LCD_ACTION_CAL, now_ms); break;
     case '?': last_report_ms = now_ms-250u; break;
     }
@@ -339,21 +352,39 @@ static void poll_touch(ec_app *app, uint32_t now_ms) {
     }
 }
 
-static bool apply_output(const ec_output *output) {
-    if (controls.page != LCD_DDS && output->enabled && output->route == EC_OUTPUT_INDEPENDENT) {
-        if (!ad9910_set_div(output->output_millihz, output->phase_mdeg, output->amplitude_div)) {
-            const ec_output off = {0};
-            (void)board_analog_apply(&off);
-            return false;
-        }
-    } else if (controls.page != LCD_DDS &&
-               (output->route == EC_OUTPUT_OFF || output->route == EC_OUTPUT_PROBE) &&
-               ad9910_ready() && !ad9910_mute()) {
-        const ec_output off = {0};
-        (void)board_analog_apply(&off);
-        return false;
+static bool x_input_unplugged(uint32_t now_ms) {
+    bool open = HAL_GPIO_ReadPin(EC_X_OPEN_PORT, EC_X_OPEN_PIN) == GPIO_PIN_SET;
+    bool edge_recent = x_edge_seen && (uint32_t)(now_ms - last_x_edge_ms) < 50u;
+    (void)ec_button_step(&open_contact, open, now_ms);
+    return open && open_contact.stable && !edge_recent;
+}
+
+static bool apply_output(const ec_output *output, uint32_t now_ms) {
+    bool direct = output->route == EC_OUTPUT_WIRED && output->shape == EC_DIRECT;
+    bool bench = controls.page == LCD_DDS;
+    HAL_GPIO_WritePin(EC_Y_MODE_PORT, EC_Y_MODE_PIN,
+                      direct && output->enabled ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    if (output->route == EC_OUTPUT_WIRED && !direct) {
+        dpll_sample sample;
+        if (!ad9910_ready()) return false;
+        /* Feedback comes from the selected Y path, including during acquisition. */
+        dpll_set_mode(output->shape == EC_CIRCLE ? DPLL_CIRCLE : DPLL_INFINITY);
+        dpll_set_amplitude(output->amplitude_div);
+        dpll_task(now_ms);
+        dpll_get_sample(&sample);
+        return sample.drive_ok;
     }
-    return board_analog_apply(output);
+
+    dpll_set_mode(direct ? DPLL_DIRECT : DPLL_OFF);
+    dpll_task(now_ms);
+    if (bench) return true;
+    if (output->route == EC_OUTPUT_INDEPENDENT && output->enabled) {
+        uint16_t asf = ad9910_asf_for_div(output->output_millihz, output->amplitude_div);
+        uint32_t adjusted = ((uint32_t)asf * output->amplitude_gain_permille + 500u) / 1000u;
+        if (adjusted > 16383u) adjusted = 16383u;
+        return ad9910_set_output(output->output_millihz, output->phase_mdeg, (uint16_t)adjusted);
+    }
+    return !ad9910_ready() || ad9910_mute();
 }
 
 void board_poll(ec_app *app) {
@@ -361,13 +392,18 @@ void board_poll(ec_app *app) {
     dpll_sample dpll;
     uint32_t now_ms = HAL_GetTick();
     capture_poll(now_ms);
-    dpll_task(now_ms);
-    dpll_get_sample(&dpll);
     while (rx_tail != rx_head) {
         uint8_t c = rx_ring[rx_tail];
         rx_tail = (uint8_t)((rx_tail+1u) % sizeof(rx_ring));
-        command(app, c, now_ms);
+        if (!ec_vision_input_feed(&vision, c, HAL_GetTick())) {
+            app->caps.calibrated_vision = ec_vision_input_live(&vision, HAL_GetTick());
+            app->caps.independent_source = ad9910_ready();
+            command(app, c, HAL_GetTick());
+        }
     }
+    now_ms = HAL_GetTick();
+    app->caps.calibrated_vision = ec_vision_input_live(&vision, now_ms);
+    app->caps.independent_source = ad9910_ready();
     poll_touch(app, now_ms);
     if ((uint32_t)(now_ms-last_buttons_ms) >= 1u) {
         bool levels[3] = {
@@ -380,20 +416,18 @@ void board_poll(ec_app *app) {
             if (ec_button_step(&buttons[i], levels[i], now_ms) && controls.page != LCD_CAL)
                 start_shape(app, (ec_shape)i, true, now_ms);
     }
-    input.wired_frequency_valid =
-        dpll.signal_ok && (uint32_t)(now_ms-dpll.timestamp_ms) <= 200u;
-    input.wired_millihz = dpll.reference_millihz;
-    input.wired_timestamp_ms = dpll.timestamp_ms;
-    input.pll_locked = board_pll_locked();
-    input.input_disconnected = board_input_disconnected();
-    {
-        ec_visual_sample incoming = {0};
-        if (board_visual_read(&incoming)) latest_visual = incoming;
-        input.visual = latest_visual;
-    }
+    dpll_get_sample(&dpll);
+    bool bench = controls.page == LCD_DDS;
+    input.wired_frequency_valid = bench ? ec_frequency_fresh(&meter, now_ms) :
+        dpll.signal_ok && (uint32_t)(now_ms-dpll.timestamp_ms) <= 6u;
+    input.wired_millihz = bench ? meter.millihz : dpll.reference_millihz;
+    input.wired_timestamp_ms = bench ? meter.timestamp_ms : dpll.timestamp_ms;
+    input.pll_locked = dpll.signal_ok && dpll.feedback_ok && dpll.locked && input.wired_frequency_valid;
+    input.input_disconnected = x_input_unplugged(now_ms);
+    input.visual = vision.sample;
     input.actuator_ok = actuator_ok;
     ec_app_tick(app, &input, now_ms);
-    actuator_ok = apply_output(&app->output);
+    actuator_ok = apply_output(&app->output, now_ms);
     controls.dds_ready = ad9910_ready();
     if (app->success_pulse) { beep_on = true; beep_end_ms = now_ms+150u; }
     if (beep_on && (int32_t)(now_ms-beep_end_ms)>=0) beep_on = false;
@@ -406,13 +440,20 @@ void board_poll(ec_app *app) {
         int length;
         last_report_ms = now_ms;
         length = snprintf(tx_buffer, sizeof(tx_buffer),
-            "t=%lu state=%s fault=%u shape=%u amp=%u freq_mHz=%lu valid=%u dma_drop=%lu hold5s=%u lcd_id=%04X dds=%u dds_mHz=%lu\r\n",
+            "t=%lu state=%s fault=%u shape=%u amp=%u freq_mHz=%lu valid=%u hold5s=%u "
+            "lock=%u fb=%u drive=%u phase_mdeg=%ld disc=%u vis=%u x_over=%lu dma_drop=%lu "
+            "lcd_id=%04X dds=%u dds_mHz=%lu fy_mHz=%lu run=%lu\r\n",
             (unsigned long)now_ms, ec_state_name(app->state), (unsigned)app->fault,
             (unsigned)app->output.shape, (unsigned)app->output.amplitude_div,
-            (unsigned long)dpll.reference_millihz, (unsigned)input.wired_frequency_valid,
-            (unsigned long)dropped_blocks, (unsigned)app->hold_qualified,
+            (unsigned long)input.wired_millihz, (unsigned)input.wired_frequency_valid,
+            (unsigned)app->hold_qualified, (unsigned)input.pll_locked, (unsigned)dpll.feedback_ok,
+            (unsigned)dpll.driving, (long)dpll.phase_error_mdeg, (unsigned)input.input_disconnected,
+            (unsigned)app->caps.calibrated_vision, (unsigned long)dpll_overcaptures,
+            (unsigned long)dropped_blocks,
             (unsigned)lcd_view_panel_id(), (unsigned)ad9910_get_status(),
-            (unsigned long)controls.dds_frequency_millihz);
+            (unsigned long)controls.dds_frequency_millihz,
+            (unsigned long)(app->output.enabled ? app->output.output_millihz : 0u),
+            (unsigned long)(app->automatic ? app->acquisition_start_ms : 0u));
         if (length>0 && (size_t)length<sizeof(tx_buffer)) {
             tx_busy = true;
             if (HAL_UART_Transmit_IT(&uart, (uint8_t *)tx_buffer, (uint16_t)length)!=HAL_OK)
@@ -422,69 +463,50 @@ void board_poll(ec_app *app) {
     lcd_view_poll(app, &input, &controls, now_ms, dropped_blocks);
 }
 
-bool board_analog_apply(const ec_output *output) {
-    static dpll_mode active_mode = DPLL_OFF;
-    static uint8_t active_div;
-    dpll_mode mode;
-
-    if (controls.page == LCD_DDS) {
-        if (active_mode != DPLL_OFF) {
-            dpll_set_mode(DPLL_OFF);
-            active_mode = DPLL_OFF;
-        }
-        return true;
-    }
-
-    if (output->route == EC_OUTPUT_INDEPENDENT) {
-        if (active_mode != DPLL_OFF) {
-            dpll_set_mode(DPLL_OFF);
-            active_mode = DPLL_OFF;
-        }
-        return true; /* bench_output() owns the DDS profile in this route */
-    }
-
-    if (output->route == EC_OUTPUT_WIRED && output->shape != EC_DIRECT) {
-        if (!ad9910_ready()) return false;
-        mode = output->shape == EC_CIRCLE ? DPLL_CIRCLE : DPLL_INFINITY;
-        if (active_mode != mode) {
-            dpll_set_mode(mode);
-            active_mode = mode;
-        }
-        if (active_div != output->amplitude_div) {
-            dpll_set_amplitude(output->amplitude_div);
-            active_div = output->amplitude_div;
-        }
-        return true;
-    }
-
-    if (output->route == EC_OUTPUT_WIRED && output->shape == EC_DIRECT) {
-        if (active_mode != DPLL_DIRECT) {
-            dpll_set_mode(DPLL_DIRECT);
-            active_mode = DPLL_DIRECT;
-        }
-        return ad9910_ready() ? ad9910_mute() : true;
-    }
-
-    if (active_mode != DPLL_OFF) {
-        dpll_set_mode(DPLL_OFF);
-        active_mode = DPLL_OFF;
-    }
-    return ad9910_ready() ? ad9910_mute() : true;
-}
-
-bool board_pll_locked(void) {
-    dpll_sample sample;
-    dpll_get_sample(&sample);
-    return sample.signal_ok && sample.locked;
-}
-
-bool board_input_disconnected(void) { return false; }
-__weak bool board_visual_read(ec_visual_sample *sample) { (void)sample; return false; }
-
 void board_error(void) { __disable_irq(); for (;;) { } }
 void USART1_IRQHandler(void) { HAL_UART_IRQHandler(&uart); }
 void DMA1_Channel6_IRQHandler(void) { HAL_DMA_IRQHandler(&capture_dma); }
-void TIM2_IRQHandler(void) { HAL_TIM_IRQHandler(&dpll_timer); }
+
+static uint8_t snapshot_feedback(uint16_t *edge, uint16_t *period) {
+    /* Stable CNDTR brackets reads of the last two completed halfwords. */
+    uint32_t count = DMA1_Channel7->CNDTR;
+    uint16_t cursor = (uint16_t)((FEEDBACK_SIZE - count) & (FEEDBACK_SIZE - 1u));
+    uint16_t advanced = (uint16_t)((cursor - feedback_cursor) & (FEEDBACK_SIZE - 1u));
+    if ((DMA1->ISR & DMA_ISR_TEIF7) || !advanced) return 0;
+    uint16_t newest = feedback_captures[(cursor - 1u) & (FEEDBACK_SIZE - 1u)];
+    uint16_t previous = feedback_captures[(cursor - 2u) & (FEEDBACK_SIZE - 1u)];
+    if (DMA1_Channel7->CNDTR != count) return 0;
+    feedback_cursor = cursor;
+    if (feedback_history < 2u) feedback_history += advanced;
+    if (feedback_history < 2u) return 0;
+    *edge = newest;
+    *period = (uint16_t)(newest - previous);
+    return advanced > 1u ? 2u : 1u;
+}
+
+void TIM2_IRQHandler(void) {
+    if (!(TIM2->SR & (TIM_SR_CC3IF | TIM_SR_CC3OF))) return;
+    uint16_t x = (uint16_t)TIM2->CCR3;
+    uint32_t status = TIM2->SR;
+    uint32_t now_ms = HAL_GetTick();
+    x_edge_seen = true;
+    last_x_edge_ms = now_ms;
+    if (status & TIM_SR_CC3OF) {
+        TIM2->SR = (uint16_t)~TIM_SR_CC3OF;
+        ++dpll_overcaptures;
+        dpll_reset_capture();
+        return;
+    }
+    uint16_t y = 0, period = 0;
+    uint8_t fresh = snapshot_feedback(&y, &period);
+    if (status & TIM_SR_CC4OF) {
+        TIM2->SR = (uint16_t)~TIM_SR_CC4OF;
+        feedback_history = 0;
+        fresh = 0;
+        period = 0;
+    }
+    dpll_on_capture(x, y, period, fresh, now_ms);
+}
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *handle) {
     uint8_t next;
     if (handle->Instance != USART1) return;
@@ -502,15 +524,6 @@ void HAL_TIM_IC_CaptureHalfCpltCallback(TIM_HandleTypeDef *handle) {
     if (handle->Instance==TIM3) { completed_half=0; ++capture_sequence; }
 }
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *handle) {
-    if (handle->Instance == TIM2 && handle->Channel == HAL_TIM_ACTIVE_CHANNEL_3) {
-        if (__HAL_TIM_GET_FLAG(handle, TIM_FLAG_CC3OF)) {
-            __HAL_TIM_CLEAR_FLAG(handle, TIM_FLAG_CC3OF);
-            dpll_reset_capture();
-        } else {
-            dpll_on_capture(HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_3),
-                            HAL_TIM_ReadCapturedValue(handle, TIM_CHANNEL_4));
-        }
-    }
     if (handle->Instance == TIM3) { completed_half=1; ++capture_sequence; }
 }
 void HAL_TIM_ErrorCallback(TIM_HandleTypeDef *handle) {

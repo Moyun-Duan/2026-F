@@ -39,6 +39,7 @@ static struct {
     ad9910_profile profile;
     ad9910_status status;
     uint8_t profile_register;
+    bool profile_verified;
 } dds;
 
 /* Kept in RAM for SWD diagnostics when the external module does not answer. */
@@ -198,7 +199,7 @@ static bool register_matches(uint8_t reg, const uint8_t *expected, size_t count)
 static bool apply_profile(ad9910_profile request) {
     uint8_t payload[8];
     if (!ad9910_ready()) return false;
-    if (request.tuning_word == dds.profile.tuning_word &&
+    if (dds.profile_verified && request.tuning_word == dds.profile.tuning_word &&
         request.phase_word == dds.profile.phase_word &&
         request.amplitude == dds.profile.amplitude) return true;
 
@@ -211,10 +212,13 @@ static bool apply_profile(ad9910_profile request) {
         encode_profile(payload, &request);
         register_write(dds.profile_register, payload, sizeof(payload));
         update();
+        DDS_RESET_PORT->BSRR = DDS_RESET_PIN;
+        dds.profile_verified = false;
         dds.status = AD9910_READBACK_FAILED;
         return false;
     }
     dds.profile = request;
+    dds.profile_verified = true;
     return true;
 }
 
@@ -252,6 +256,7 @@ static bool identify_profile(uint32_t base_tuning_word) {
     if (!register_matches(reg, expected, sizeof(expected))) return false;
     dds.profile_register = reg;
     dds.profile = marker;
+    dds.profile_verified = true;
     return true;
 }
 
@@ -304,6 +309,7 @@ bool ad9910_init(uint32_t refclk_hz, uint8_t multiplier) {
         return false;
     }
     dds.status = AD9910_NOT_INITIALIZED;
+    dds.profile_verified = false;
     gpio_init();
     DDS_RESET_PORT->BSRR = DDS_RESET_PIN;
     HAL_Delay(2);
@@ -351,17 +357,54 @@ bool ad9910_write_profile_fast(uint16_t asf, uint16_t pow, uint32_t ftw) {
     request.tuning_word = ftw;
     request.phase_word = pow;
     request.amplitude = asf > AD9910_ASF_MAX ? AD9910_ASF_MAX : asf;
+    if (request.tuning_word == dds.profile.tuning_word &&
+        request.phase_word == dds.profile.phase_word && request.amplitude == dds.profile.amplitude)
+        return true;
     encode_profile(payload, &request);
     register_write(dds.profile_register, payload, sizeof(payload));
     update();
     dds.profile = request;
+    dds.profile_verified = false;
     return true;
+}
+
+typedef struct {
+    uint32_t output_millihz;
+    uint16_t asf[4];
+} y_gain_point;
+
+/* Nominal starting values only. Set each column with measured Y Vpp at the
+ * final scope load. Insert additional ascending frequency points as needed. */
+#define NOMINAL_GAIN_WORDS { (AD9910_FULL_SCALE_ASF + 2u) / 4u, (AD9910_FULL_SCALE_ASF + 1u) / 2u, \
+                             (3u * AD9910_FULL_SCALE_ASF + 2u) / 4u, AD9910_FULL_SCALE_ASF }
+static const y_gain_point y_gain[] = {
+    { 1000000u, NOMINAL_GAIN_WORDS },
+    { 200000000u, NOMINAL_GAIN_WORDS },
+};
+
+uint16_t ad9910_asf_for_div(uint32_t output_millihz, uint8_t div) {
+    if (div < 2u || div > 8u || div % 2u) return 0;
+    const size_t index = div / 2u - 1u;
+    if (output_millihz <= y_gain[0].output_millihz) return y_gain[0].asf[index];
+    for (size_t i = 1; i < sizeof(y_gain) / sizeof(y_gain[0]); ++i) {
+        const y_gain_point *lo = &y_gain[i - 1u];
+        const y_gain_point *hi = &y_gain[i];
+        if (output_millihz <= hi->output_millihz) {
+            int32_t change = (int32_t)hi->asf[index] - lo->asf[index];
+            if (!change) return lo->asf[index];
+            uint32_t span = hi->output_millihz - lo->output_millihz;
+            int64_t correction = (int64_t)change * (output_millihz - lo->output_millihz);
+            correction += correction < 0 ? -(int64_t)(span / 2u) : (int64_t)(span / 2u);
+            return (uint16_t)((int32_t)lo->asf[index] + correction / span);
+        }
+    }
+    return y_gain[sizeof(y_gain) / sizeof(y_gain[0]) - 1u].asf[index];
 }
 
 bool ad9910_set_div(uint32_t frequency_millihz, int32_t phase_mdeg, uint8_t div) {
     if (div != 2 && div != 4 && div != 6 && div != 8) return false;
-    uint16_t amplitude = (uint16_t)((AD9910_FULL_SCALE_ASF * (uint32_t)div + 4u) / 8u);
-    return ad9910_set_output(frequency_millihz, phase_mdeg, amplitude);
+    return ad9910_set_output(frequency_millihz, phase_mdeg,
+                             ad9910_asf_for_div(frequency_millihz, div));
 }
 
 bool ad9910_mute(void) {

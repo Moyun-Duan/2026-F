@@ -13,11 +13,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-LT = ROOT / "ltspice" / "three_board"
-RES = ROOT / "results" / "three_board"
+ROOT = Path(__file__).resolve().parents[3]
+LT = ROOT / "hardware" / "three-board"
+RES = LT / "results"
 RES.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ltspice_raw import read_ascii_raw  # noqa: E402
 from lissajous_metrics import fit_sine, wrap_deg  # noqa: E402
 

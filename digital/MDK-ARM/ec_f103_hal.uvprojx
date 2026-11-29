@@ -388,6 +388,11 @@
               <FilePath>..\core\lcd_dashboard.c</FilePath>
             </File>
             <File>
+              <FileName>ec_vision_input.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\ec_vision_input.c</FilePath>
+            </File>
+            <File>
               <FileName>main.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\firmware\main.c</FilePath>

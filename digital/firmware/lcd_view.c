@@ -2,6 +2,7 @@
 #include "lcd_dashboard.h"
 #include "lcd_panel.h"
 #include "touch.h"
+#include <stdio.h>
 #include <string.h>
 
 enum {
@@ -192,8 +193,15 @@ static void render_dds(void)
     uint32_t frequency = current_controls.dds_frequency_millihz;
     text_at(12, 79, 2, COLOR_WHITE, "AD9910 BENCH");
     text_at(12, 105, 1, COLOR_MUTED, current_controls.dds_ready ? "SPI READBACK OK" : "CHECK DDS / CLOCK");
-    text_at(12, 123, 2, COLOR_ACCENT, frequency == 10000000u ? "SET 10 KHZ" :
-            frequency == 20000000u ? "SET 20 KHZ" : current_controls.dds_ready ? "MUTED" : "UNVERIFIED");
+    if (row >= 123u && row < 137u) {
+        char label[18];
+        if (frequency) {
+            (void)snprintf(label, sizeof(label), "SET %lu KHZ", (unsigned long)(frequency / 1000000u));
+            text_at(12, 123, 2, COLOR_ACCENT, label);
+        } else {
+            text_at(12, 123, 2, COLOR_ACCENT, current_controls.dds_ready ? "MUTED" : "UNVERIFIED");
+        }
+    }
     text_at(12, 149, 1, COLOR_WHITE, current.fx);
     text_at(145, 149, 1, COLOR_MUTED, current.amplitude);
     lcd_action active = frequency == 10000000u ? LCD_ACTION_DDS_10 :

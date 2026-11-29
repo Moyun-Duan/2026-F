@@ -50,11 +50,11 @@ void lcd_dashboard_build(lcd_dashboard *dashboard, const ec_app *app,
         strcpy(dashboard->detail, fx ? "WIRED INPUT DETECTED" : "WAITING FOR INPUT");
         break;
     case EC_WIRED_WAIT:
-        strcpy(dashboard->detail, fx ? "WAITING FOR PLL LOCK" : "WAITING FOR INPUT");
+        strcpy(dashboard->detail, fx ? "WAITING FOR DPLL LOCK" : "WAITING FOR INPUT");
         dashboard->status_color = 0xff26;
         break;
     case EC_WIRED_RUN:
-        strcpy(dashboard->detail, app->output.shape == EC_DIRECT ? "DIRECT OUTPUT" : "PLL LOCKED");
+        strcpy(dashboard->detail, app->output.shape == EC_DIRECT ? "DIRECT OUTPUT" : "DPLL LOCKED");
         dashboard->status_color = 0x67f0;
         break;
     case EC_AUTO_ACQUIRE:

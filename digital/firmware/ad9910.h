@@ -42,6 +42,8 @@ bool ad9910_init(uint32_t refclk_hz, uint8_t multiplier);
  */
 bool ad9910_set_output(uint32_t frequency_millihz, int32_t phase_mdeg,
                        uint16_t amplitude_14bit);
+/* Calibrated Y-path amplitude word, shared by the DPLL and independent output. */
+uint16_t ad9910_asf_for_div(uint32_t output_millihz, uint8_t div);
 bool ad9910_set_div(uint32_t frequency_millihz, int32_t phase_mdeg,
                     uint8_t div);
 /* No readback: intended for the closed-loop profile updates. */
